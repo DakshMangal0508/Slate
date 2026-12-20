@@ -1,0 +1,314 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  /* 1. Midnight & Electric Mint (#0F172A / #34D399) */
+  :root,
+  [data-theme='midnight-mint'] {
+    --color-bg: 7 11 22;
+    --color-well: 8 14 28;
+    --color-surface: 15 23 42;
+    --color-surface-2: 30 44 74;
+    --color-border: 148 163 184;
+    --color-text: 248 250 252;
+    --color-muted: 192 204 222;
+    --color-accent: 52 211 153;
+    --color-accent-soft: 16 64 56;
+    --color-accent-fg: 6 20 18;
+    --color-water: 56 189 248;
+    --color-success: 52 211 153;
+    --color-warn: 251 191 36;
+    --color-danger: 248 113 113;
+    --glow-rgb: 52 211 153;
+    --glass-alpha: 0.38;
+    --glass-sheen: linear-gradient(135deg, rgba(255,255,255,0.16) 0%, rgba(255,255,255,0.03) 38%, rgba(255,255,255,0) 62%, rgba(255,255,255,0.05) 100%);
+    --rim-top: rgba(255, 255, 255, 0.34);
+    --rim-side: rgba(255, 255, 255, 0.14);
+    --rim-bottom: rgba(255, 255, 255, 0.06);
+    --card-shadow: 0 4px 12px rgba(0, 0, 0, 0.25), 0 22px 48px -16px rgba(0, 0, 0, 0.6);
+    --card-shadow-hover: 0 8px 20px rgba(0, 0, 0, 0.32), 0 26px 56px -14px rgba(52, 211, 153, 0.2);
+    --dock-bg: rgba(12, 20, 38, 0.42);
+    --dock-shadow: inset 0 1px 0 rgba(255,255,255,0.34), inset 0 -1px 0 rgba(255,255,255,0.06), 0 20px 50px -14px rgba(0,0,0,0.72), 0 0 0 1px rgba(255,255,255,0.16);
+    --well-bg: rgba(5, 10, 22, 0.38);
+    --well-shadow: inset 0 1.5px 5px rgba(0, 0, 0, 0.42), inset 0 0 0 1px rgba(255, 255, 255, 0.09);
+    --grain-dot: rgba(255, 255, 255, 0.05);
+  }
+
+  /* 2. Off-White & Cobalt (#F8FAFC / #2563EB) */
+  [data-theme='offwhite-cobalt'] {
+    --color-bg: 235 241 248;
+    --color-well: 226 234 246;
+    --color-surface: 255 255 255;
+    --color-surface-2: 241 245 249;
+    --color-border: 148 163 184;
+    --color-text: 15 23 42;
+    --color-muted: 71 85 105;
+    --color-accent: 37 99 235;
+    --color-accent-soft: 219 234 254;
+    --color-accent-fg: 255 255 255;
+    --color-water: 2 132 199;
+    --color-success: 22 163 74;
+    --color-warn: 217 119 6;
+    --color-danger: 220 38 38;
+    --glow-rgb: 37 99 235;
+    --glass-alpha: 0.48;
+    --glass-sheen: linear-gradient(135deg, rgba(255,255,255,0.72) 0%, rgba(255,255,255,0.22) 38%, rgba(255,255,255,0) 64%, rgba(255,255,255,0.28) 100%);
+    --rim-top: rgba(255, 255, 255, 0.96);
+    --rim-side: rgba(255, 255, 255, 0.65);
+    --rim-bottom: rgba(15, 23, 42, 0.08);
+    --card-shadow: 0 2px 6px rgba(15, 23, 42, 0.06), 0 18px 40px -14px rgba(15, 23, 42, 0.16);
+    --card-shadow-hover: 0 6px 14px rgba(15, 23, 42, 0.08), 0 22px 46px -14px rgba(37, 99, 235, 0.22);
+    --dock-bg: rgba(255, 255, 255, 0.56);
+    --dock-shadow: inset 0 1px 0 rgba(255,255,255,1), inset 0 -1px 0 rgba(15,23,42,0.06), 0 18px 44px -14px rgba(15,23,42,0.22), 0 0 0 1px rgba(255,255,255,0.75);
+    --well-bg: rgba(226, 234, 246, 0.48);
+    --well-shadow: inset 0 1.5px 4px rgba(15, 23, 42, 0.1), inset 0 0 0 1px rgba(255, 255, 255, 0.55);
+    --grain-dot: rgba(15, 23, 42, 0.06);
+  }
+
+  /* 3. Charcoal & Warm Amber (#18181B / #F59E0B) */
+  [data-theme='charcoal-amber'] {
+    --color-bg: 13 13 16;
+    --color-well: 14 14 18;
+    --color-surface: 24 24 27;
+    --color-surface-2: 42 42 48;
+    --color-border: 161 161 170;
+    --color-text: 250 250 250;
+    --color-muted: 196 196 206;
+    --color-accent: 245 158 11;
+    --color-accent-soft: 68 46 16;
+    --color-accent-fg: 20 16 10;
+    --color-water: 56 189 248;
+    --color-success: 74 222 128;
+    --color-warn: 245 158 11;
+    --color-danger: 248 113 113;
+    --glow-rgb: 245 158 11;
+    --glass-alpha: 0.38;
+    --glass-sheen: linear-gradient(135deg, rgba(255,255,255,0.16) 0%, rgba(255,255,255,0.03) 38%, rgba(255,255,255,0) 62%, rgba(255,200,120,0.06) 100%);
+    --rim-top: rgba(255, 255, 255, 0.32);
+    --rim-side: rgba(255, 255, 255, 0.13);
+    --rim-bottom: rgba(255, 255, 255, 0.05);
+    --card-shadow: 0 4px 12px rgba(0, 0, 0, 0.3), 0 22px 48px -16px rgba(0, 0, 0, 0.68);
+    --card-shadow-hover: 0 8px 20px rgba(0, 0, 0, 0.38), 0 26px 56px -14px rgba(245, 158, 11, 0.22);
+    --dock-bg: rgba(20, 20, 24, 0.44);
+    --dock-shadow: inset 0 1px 0 rgba(255,255,255,0.32), inset 0 -1px 0 rgba(255,255,255,0.05), 0 20px 50px -14px rgba(0,0,0,0.78), 0 0 0 1px rgba(255,255,255,0.14);
+    --well-bg: rgba(10, 10, 14, 0.42);
+    --well-shadow: inset 0 1.5px 5px rgba(0, 0, 0, 0.48), inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+    --grain-dot: rgba(255, 255, 255, 0.05);
+  }
+
+  /* 4. Alabaster & Forest (#FAF9F6 / #166534) */
+  [data-theme='alabaster-forest'] {
+    --color-bg: 236 235 229;
+    --color-well: 226 229 222;
+    --color-surface: 253 252 249;
+    --color-surface-2: 240 242 236;
+    --color-border: 148 160 150;
+    --color-text: 24 32 26;
+    --color-muted: 72 88 76;
+    --color-accent: 22 101 52;
+    --color-accent-soft: 218 238 224;
+    --color-accent-fg: 250 253 250;
+    --color-water: 14 116 144;
+    --color-success: 22 101 52;
+    --color-warn: 180 116 24;
+    --color-danger: 185 28 28;
+    --glow-rgb: 22 101 52;
+    --glass-alpha: 0.48;
+    --glass-sheen: linear-gradient(135deg, rgba(255,255,255,0.74) 0%, rgba(255,255,255,0.22) 38%, rgba(255,255,255,0) 64%, rgba(255,255,255,0.26) 100%);
+    --rim-top: rgba(255, 255, 255, 0.96);
+    --rim-side: rgba(255, 255, 255, 0.65);
+    --rim-bottom: rgba(24, 32, 26, 0.08);
+    --card-shadow: 0 2px 6px rgba(24, 32, 26, 0.06), 0 18px 40px -14px rgba(24, 32, 26, 0.16);
+    --card-shadow-hover: 0 6px 14px rgba(24, 32, 26, 0.08), 0 22px 46px -14px rgba(22, 101, 52, 0.22);
+    --dock-bg: rgba(253, 252, 249, 0.58);
+    --dock-shadow: inset 0 1px 0 rgba(255,255,255,1), inset 0 -1px 0 rgba(24,32,26,0.06), 0 18px 44px -14px rgba(24,32,26,0.22), 0 0 0 1px rgba(255,255,255,0.78);
+    --well-bg: rgba(226, 229, 222, 0.48);
+    --well-shadow: inset 0 1.5px 4px rgba(24, 32, 26, 0.1), inset 0 0 0 1px rgba(255, 255, 255, 0.55);
+    --grain-dot: rgba(24, 32, 26, 0.055);
+  }
+
+  /* 5. Obsidian & Violet (#111827 / #A78BFA) */
+  [data-theme='obsidian-violet'] {
+    --color-bg: 8 12 22;
+    --color-well: 10 14 28;
+    --color-surface: 17 24 39;
+    --color-surface-2: 34 44 68;
+    --color-border: 167 139 250;
+    --color-text: 248 250 252;
+    --color-muted: 196 202 220;
+    --color-accent: 167 139 250;
+    --color-accent-soft: 54 42 94;
+    --color-accent-fg: 15 12 30;
+    --color-water: 125 211 252;
+    --color-success: 110 231 183;
+    --color-warn: 251 191 36;
+    --color-danger: 248 113 113;
+    --glow-rgb: 167 139 250;
+    --glass-alpha: 0.36;
+    --glass-sheen: linear-gradient(135deg, rgba(255,255,255,0.18) 0%, rgba(167,139,250,0.06) 36%, rgba(255,255,255,0) 64%, rgba(125,211,252,0.06) 100%);
+    --rim-top: rgba(255, 255, 255, 0.34);
+    --rim-side: rgba(196, 181, 253, 0.22);
+    --rim-bottom: rgba(255, 255, 255, 0.06);
+    --card-shadow: 0 4px 12px rgba(0, 0, 0, 0.3), 0 22px 48px -16px rgba(0, 0, 0, 0.68);
+    --card-shadow-hover: 0 8px 20px rgba(0, 0, 0, 0.36), 0 28px 56px -14px rgba(167, 139, 250, 0.32);
+    --dock-bg: rgba(15, 21, 38, 0.42);
+    --dock-shadow: inset 0 1px 0 rgba(255,255,255,0.34), inset 0 -1px 0 rgba(167,139,250,0.12), 0 20px 50px -14px rgba(0,0,0,0.78), 0 0 0 1px rgba(196,181,253,0.22);
+    --well-bg: rgba(8, 12, 24, 0.42);
+    --well-shadow: inset 0 1.5px 5px rgba(0, 0, 0, 0.48), inset 0 0 0 1px rgba(196, 181, 253, 0.1);
+    --grain-dot: rgba(255, 255, 255, 0.05);
+  }
+
+  /* 6. Sand & Terracotta (#FDF8F6 / #C2410C) */
+  [data-theme='sand-terracotta'] {
+    --color-bg: 241 232 225;
+    --color-well: 235 223 215;
+    --color-surface: 255 253 251;
+    --color-surface-2: 248 238 231;
+    --color-border: 180 154 140;
+    --color-text: 46 29 22;
+    --color-muted: 108 78 66;
+    --color-accent: 194 65 12;
+    --color-accent-soft: 253 226 212;
+    --color-accent-fg: 255 252 250;
+    --color-water: 2 132 199;
+    --color-success: 22 128 64;
+    --color-warn: 217 119 6;
+    --color-danger: 185 28 28;
+    --glow-rgb: 194 65 12;
+    --glass-alpha: 0.48;
+    --glass-sheen: linear-gradient(135deg, rgba(255,255,255,0.75) 0%, rgba(255,244,236,0.25) 38%, rgba(255,255,255,0) 64%, rgba(255,255,255,0.26) 100%);
+    --rim-top: rgba(255, 255, 255, 0.96);
+    --rim-side: rgba(255, 255, 255, 0.65);
+    --rim-bottom: rgba(46, 29, 22, 0.08);
+    --card-shadow: 0 2px 6px rgba(46, 29, 22, 0.06), 0 18px 40px -14px rgba(46, 29, 22, 0.18);
+    --card-shadow-hover: 0 6px 14px rgba(46, 29, 22, 0.08), 0 22px 46px -14px rgba(194, 65, 12, 0.22);
+    --dock-bg: rgba(255, 252, 249, 0.58);
+    --dock-shadow: inset 0 1px 0 rgba(255,255,255,1), inset 0 -1px 0 rgba(46,29,22,0.06), 0 18px 44px -14px rgba(46,29,22,0.22), 0 0 0 1px rgba(255,255,255,0.78);
+    --well-bg: rgba(235, 223, 215, 0.48);
+    --well-shadow: inset 0 1.5px 4px rgba(46, 29, 22, 0.1), inset 0 0 0 1px rgba(255, 255, 255, 0.55);
+    --grain-dot: rgba(46, 29, 22, 0.055);
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+    background-color: rgb(var(--color-bg));
+    color: rgb(var(--color-text));
+    font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    transition: background-color 280ms ease, color 220ms ease;
+  }
+
+  * {
+    border-color: rgb(var(--color-border) / 0.28);
+  }
+}
+
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgb(var(--color-border) / 0.45);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgb(var(--color-muted) / 0.65);
+}
+
+@layer utilities {
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .canvas-grid {
+    background-image: radial-gradient(var(--grain-dot) 1px, transparent 1px);
+    background-size: 24px 24px;
+  }
+
+  /* Plane 1: etched/smoked glass recessed groove */
+  .surface-well {
+    background-color: var(--well-bg);
+    box-shadow: var(--well-shadow);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+  }
+
+  /* Plane 2: optical Liquid Glass bento pane with beveled catchlight & diagonal sheen */
+  .bento-card {
+    position: relative;
+    border-radius: 1.4rem;
+    border: 1px solid var(--rim-side);
+    border-top-color: var(--rim-top);
+    border-left-color: var(--rim-top);
+    border-bottom-color: var(--rim-bottom);
+    background-color: rgb(var(--color-surface) / var(--glass-alpha, 0.38));
+    background-image: var(--glass-sheen);
+    backdrop-filter: blur(28px) saturate(190%) brightness(1.04);
+    -webkit-backdrop-filter: blur(28px) saturate(190%) brightness(1.04);
+    box-shadow:
+      inset 0 1px 0 0 var(--rim-top),
+      inset 1px 0 0 0 rgba(255, 255, 255, 0.08),
+      inset 0 -1px 0 0 var(--rim-bottom),
+      var(--card-shadow);
+    transition:
+      border-color 220ms ease,
+      box-shadow 260ms ease,
+      transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+      background-color 220ms ease;
+  }
+
+  .bento-card:hover {
+    border-color: rgb(var(--glow-rgb) / 0.42);
+    border-top-color: var(--rim-top);
+    box-shadow:
+      inset 0 1px 0 0 var(--rim-top),
+      inset 1px 0 0 0 rgba(255, 255, 255, 0.14),
+      var(--card-shadow-hover);
+  }
+
+  .theme-card {
+    @apply bento-card;
+  }
+
+  /* Plane 3: pure liquid crystal floating OS dock */
+  .floating-dock {
+    background-color: var(--dock-bg);
+    background-image: var(--glass-sheen);
+    backdrop-filter: blur(32px) saturate(210%) brightness(1.06);
+    -webkit-backdrop-filter: blur(32px) saturate(210%) brightness(1.06);
+    box-shadow: var(--dock-shadow);
+  }
+
+  .btn-primary {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-xl bg-accent px-3.5 py-2 text-sm font-semibold text-accent-fg transition hover:brightness-110 active:scale-[0.97] disabled:opacity-50;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.42),
+      0 10px 24px -6px rgb(var(--glow-rgb) / 0.62);
+  }
+
+  .btn-ghost {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-1.5 text-sm font-medium text-text transition hover:bg-surface-2/60 active:scale-[0.98];
+    border: 1px solid var(--rim-side);
+    border-top-color: var(--rim-top);
+    background-color: rgb(var(--color-surface) / 0.42);
+    backdrop-filter: blur(18px) saturate(160%);
+    -webkit-backdrop-filter: blur(18px) saturate(160%);
+    box-shadow:
+      inset 0 1px 0 var(--rim-top),
+      0 4px 12px -4px rgba(0, 0, 0, 0.18);
+  }
+
+  .input-field {
+    @apply w-full rounded-xl border border-transparent px-3 py-2 text-sm text-text placeholder:text-muted/80 transition focus:border-accent/65 focus:outline-none focus:ring-2 focus:ring-accent/20;
+    background-color: var(--well-bg);
+    box-shadow: var(--well-shadow);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+  }
+}
