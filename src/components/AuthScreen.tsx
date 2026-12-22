@@ -680,9 +680,6 @@ export function AuthScreen({
                     </a>
                   </>
                 )}
-                <span className="text-white/40">
-                  {isSupabaseConfigured ? 'Cloud sync' : 'Offline mode'}
-                </span>
               </div>
             </motion.div>
           </div>
