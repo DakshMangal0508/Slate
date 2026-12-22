@@ -169,6 +169,7 @@ export function MagneticButton({
   type = 'button',
   title,
   disabled,
+  style,
 }: {
   children: ReactNode;
   className?: string;
@@ -177,6 +178,7 @@ export function MagneticButton({
   type?: 'button' | 'submit';
   title?: string;
   disabled?: boolean;
+  style?: React.CSSProperties;
 }) {
   const x = useMotionValue(0);
   const y = useMotionValue(0);
@@ -204,7 +206,7 @@ export function MagneticButton({
       onMouseMove={handleMove}
       onMouseLeave={reset}
       whileTap={{ scale: 0.94 }}
-      style={{ x: sx, y: sy }}
+      style={{ ...style, x: sx, y: sy }}
       className={className}
     >
       {children}
