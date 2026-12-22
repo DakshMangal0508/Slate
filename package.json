@@ -15,6 +15,7 @@
     "@paper-design/shaders-react": "^0.0.84",
     "@supabase/supabase-js": "^2.49.1",
     "@tauri-apps/api": "^2.3.0",
+    "@tauri-apps/plugin-notification": "^2.8.1",
     "lucide-react": "^0.475.0",
     "motion": "^15.0.3",
     "react": "^19.0.0",

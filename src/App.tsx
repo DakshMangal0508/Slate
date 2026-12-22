@@ -78,7 +78,10 @@ import {
   getPlatformInfo,
   isTauri,
   listenDesktopOAuthCallback,
+  listenDesktopTrayAction,
   openExternalUrl,
+  sendDesktopNotification,
+  setCloseToTray,
   startDesktopOAuthLoopback,
   type PlatformInfo,
 } from './platform/bridge';
@@ -183,6 +186,101 @@ export function App() {
     arch: 'browser',
     runtime: 'web',
   });
+  const [closeToTrayPref, setCloseToTrayPref] = useState<boolean>(() => {
+    try {
+      const raw = localStorage.getItem('slate_close_to_tray');
+      return raw === null ? true : raw === 'true';
+    } catch {
+      return true;
+    }
+  });
+  const [blockRemindersPref, setBlockRemindersPref] = useState<boolean>(() => {
+    try {
+      const raw = localStorage.getItem('slate_block_reminders');
+      return raw === null ? true : raw === 'true';
+    } catch {
+      return true;
+    }
+  });
+  const notifiedBlockIdsRef = useRef<Set<string>>(new Set());
+
+  const handleToggleCloseToTray = (enabled: boolean) => {
+    setCloseToTrayPref(enabled);
+    try {
+      localStorage.setItem('slate_close_to_tray', String(enabled));
+    } catch {
+      // Ignore storage quota errors
+    }
+    void setCloseToTray(enabled);
+  };
+
+  const handleToggleBlockReminders = (enabled: boolean) => {
+    setBlockRemindersPref(enabled);
+    try {
+      localStorage.setItem('slate_block_reminders', String(enabled));
+    } catch {
+      // Ignore storage quota errors
+    }
+  };
+
+  useEffect(() => {
+    if (!isTauri()) return;
+    void setCloseToTray(closeToTrayPref);
+  }, [closeToTrayPref]);
+
+  // Handle system tray menu & global hotkey (Ctrl+Shift+Space) actions on desktop
+  useEffect(() => {
+    if (!isTauri()) return;
+    let dispose: (() => void) | undefined;
+    listenDesktopTrayAction((action) => {
+      if (!stateRef.current.authUser) return;
+      if (legalPage) setLegalPage(null);
+      if (action === 'quick-capture') {
+        setQuickCaptureOpen(true);
+      } else if (action === 'start-focus') {
+        setFocusSession({
+          open: true,
+          minimized: false,
+          title: 'Deep Work Sprint',
+          minutes: 25,
+        });
+      } else if (action === 'today') {
+        setSelectedDate(getLogicalDate(new Date(), stateRef.current.profile.dayStartHour));
+        setActiveView('today');
+      }
+    }).then((unlisten) => {
+      dispose = unlisten;
+    });
+    return () => {
+      dispose?.();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [legalPage]);
+
+  // Notify 5 minutes before upcoming time blocks on today's schedule
+  useEffect(() => {
+    if (!blockRemindersPref || showAuthScreen || showOnboarding) return;
+    const checkUpcoming = () => {
+      const now = new Date();
+      const todayStr = getLogicalDate(now, stateRef.current.profile.dayStartHour);
+      const nowMin = now.getHours() * 60 + now.getMinutes();
+      for (const blk of stateRef.current.timeBlocks) {
+        if (blk.deletedAt || blk.isCompleted) continue;
+        if (blk.localDate !== todayStr) continue;
+        const delta = blk.startMin - nowMin;
+        if (delta >= 1 && delta <= 5 && !notifiedBlockIdsRef.current.has(blk.id)) {
+          notifiedBlockIdsRef.current.add(blk.id);
+          void sendDesktopNotification(
+            'Starting soon',
+            `${blk.title} starts in ${delta} min`
+          );
+        }
+      }
+    };
+    checkUpcoming();
+    const id = window.setInterval(checkUpcoming, 30_000);
+    return () => window.clearInterval(id);
+  }, [blockRemindersPref, showAuthScreen, showOnboarding]);
 
   const themeDef = useMemo(
     () => getThemeDef(state.profile.theme),
@@ -2256,6 +2354,10 @@ export function App() {
               <SettingsView
                 state={state}
                 platformInfo={platformInfo}
+                closeToTray={closeToTrayPref}
+                onToggleCloseToTray={handleToggleCloseToTray}
+                blockReminders={blockRemindersPref}
+                onToggleBlockReminders={handleToggleBlockReminders}
                 onUpdateProfile={updateProfile}
                 onReplayOnboarding={() => {
                   snd('switch');
@@ -2309,7 +2411,11 @@ export function App() {
         onAddWater={(ml) => addWater(ml, logicalToday)}
       />
 
-      <ShortcutsModal open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
+      <ShortcutsModal
+        open={shortcutsOpen}
+        isDesktop={platformInfo.runtime === 'tauri-v2'}
+        onClose={() => setShortcutsOpen(false)}
+      />
 
       <SundayResetModal
         open={sundayResetOpen}
@@ -2369,6 +2475,10 @@ export function App() {
             }
           }
           showToast('Focus session complete');
+          void sendDesktopNotification(
+            'Focus session complete',
+            `${focusSession.title} finished. Time for a short break.`
+          );
         }}
       />
 

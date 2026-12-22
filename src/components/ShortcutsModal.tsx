@@ -3,6 +3,7 @@ import { motion } from 'motion/react';
 
 interface ShortcutsModalProps {
   open: boolean;
+  isDesktop?: boolean;
   onClose: () => void;
 }
 
@@ -37,8 +38,21 @@ const GROUPS: Array<{
   },
 ];
 
-export function ShortcutsModal({ open, onClose }: ShortcutsModalProps) {
+export function ShortcutsModal({ open, isDesktop = false, onClose }: ShortcutsModalProps) {
   if (!open) return null;
+
+  const groups = isDesktop
+    ? [
+        GROUPS[0],
+        {
+          ...GROUPS[1],
+          items: [
+            { keys: ['Ctrl', 'Shift', 'Space'], label: 'Quick Capture (global)' },
+            ...GROUPS[1].items,
+          ],
+        },
+      ]
+    : GROUPS;
 
   return (
     <div
@@ -68,7 +82,7 @@ export function ShortcutsModal({ open, onClose }: ShortcutsModalProps) {
         </div>
 
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-          {GROUPS.map((group) => (
+          {groups.map((group) => (
             <div key={group.title} className="space-y-2">
               <h3 className="text-[11px] font-semibold uppercase tracking-wider text-muted">
                 {group.title}

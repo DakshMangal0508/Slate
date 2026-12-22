@@ -10,6 +10,7 @@ import {
   KeyRound,
   LogOut,
   Mail,
+  Monitor,
   Palette,
   RefreshCw,
   RotateCcw,
@@ -27,7 +28,12 @@ import { getSupabaseClient, isSupabaseConfigured } from '../lib/supabase';
 import { FONT_PAIRINGS } from '../lib/fonts';
 import type { GoogleCalendarOption } from '../lib/sync';
 import { getThemeDef, THEMES, type ThemeId } from '../lib/themes';
-import { sendDesktopNotification, type PlatformInfo } from '../platform/bridge';
+import {
+  getDesktopStatus,
+  sendDesktopNotification,
+  type DesktopStatus,
+  type PlatformInfo,
+} from '../platform/bridge';
 import type { PlannerState, Profile, ShaderVariant, WaterUnit } from '../types/planner';
 import {
   HoldToConfirmButton,
@@ -42,6 +48,10 @@ import { SpotlightCard } from './SpotlightCard';
 interface SettingsViewProps {
   state: PlannerState;
   platformInfo: PlatformInfo;
+  closeToTray?: boolean;
+  onToggleCloseToTray?: (enabled: boolean) => void;
+  blockReminders?: boolean;
+  onToggleBlockReminders?: (enabled: boolean) => void;
   onUpdateProfile: (patch: Partial<Profile>) => void;
   onReplayOnboarding: () => void;
   onSignOut: () => void;
@@ -84,6 +94,11 @@ function downloadText(filename: string, content: string, mime: string) {
 
 export function SettingsView({
   state,
+  platformInfo,
+  closeToTray = true,
+  onToggleCloseToTray,
+  blockReminders = true,
+  onToggleBlockReminders,
   onUpdateProfile,
   onReplayOnboarding,
   onSignOut,
@@ -105,6 +120,19 @@ export function SettingsView({
   onOpenLegal,
 }: SettingsViewProps) {
   const [notifStatus, setNotifStatus] = useState<string | null>(null);
+  const [desktopStatus, setDesktopStatus] = useState<DesktopStatus | null>(null);
+  const isDesktop = platformInfo.runtime === 'tauri-v2';
+
+  useEffect(() => {
+    if (!isDesktop) return;
+    let cancelled = false;
+    getDesktopStatus().then((status) => {
+      if (!cancelled) setDesktopStatus(status);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [isDesktop]);
   const [icsUrl, setIcsUrl] = useState('');
   const [calName, setCalName] = useState('External Calendar');
   const [calColor, setCalColor] = useState('#38BDF8');
@@ -959,6 +987,57 @@ export function SettingsView({
             </button>
           </div>
           {notifStatus && <p className="text-[11px] text-muted">{notifStatus}</p>}
+
+          <div className="space-y-2 border-t border-border/70 pt-3">
+            <div className="flex items-center justify-between rounded-xl border border-border bg-bg/75 px-3 py-2 text-xs">
+              <span className="flex items-center gap-1.5 font-medium">
+                <Bell className="h-3.5 w-3.5 text-accent" /> 5-min block reminders
+              </span>
+              <SquashToggle
+                checked={blockReminders}
+                onChange={(enabled) => onToggleBlockReminders?.(enabled)}
+                label="Toggle 5-minute upcoming block reminders"
+                size="sm"
+              />
+            </div>
+
+            {isDesktop && (
+              <>
+                <div className="flex items-center justify-between rounded-xl border border-border bg-bg/75 px-3 py-2 text-xs">
+                  <span className="flex items-center gap-1.5 font-medium">
+                    <Monitor className="h-3.5 w-3.5 text-accent" /> Close to system tray
+                  </span>
+                  <SquashToggle
+                    checked={closeToTray}
+                    onChange={(enabled) => onToggleCloseToTray?.(enabled)}
+                    label="Toggle close to system tray"
+                    size="sm"
+                  />
+                </div>
+                <div className="flex items-center justify-between rounded-xl border border-border bg-bg/60 px-3 py-2 text-xs">
+                  <div className="flex flex-col gap-0.5">
+                    <span className="font-medium text-text">Global Quick Capture</span>
+                    <span className="font-mono text-[10px] text-muted">
+                      {desktopStatus?.hotkey ?? 'Ctrl+Shift+Space'}
+                    </span>
+                  </div>
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                      desktopStatus?.hotkeyRegistered
+                        ? 'bg-success/15 text-success'
+                        : 'bg-warn/15 text-warn'
+                    }`}
+                  >
+                    {desktopStatus === null
+                      ? 'Checking'
+                      : desktopStatus.hotkeyRegistered
+                      ? 'Active'
+                      : 'In use'}
+                  </span>
+                </div>
+              </>
+            )}
+          </div>
         </SpotlightCard>
 
         <SpotlightCard className="flex flex-col justify-between gap-4 p-5">

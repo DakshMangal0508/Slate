@@ -1,8 +1,44 @@
 use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::process::Command;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Emitter, Manager, State};
+
+#[cfg(desktop)]
+use tauri::{
+    menu::{Menu, MenuItem, PredefinedMenuItem},
+    tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
+    WindowEvent,
+};
+
+struct DesktopState {
+    close_to_tray: AtomicBool,
+    quitting: AtomicBool,
+    hotkey_registered: AtomicBool,
+}
+
+fn focus_main_window(app: &AppHandle) {
+    if let Some(win) = app.get_webview_window("main") {
+        let _ = win.unminimize();
+        let _ = win.show();
+        let _ = win.set_focus();
+    }
+}
+
+#[tauri::command]
+fn get_desktop_status(state: State<'_, DesktopState>) -> serde_json::Value {
+    serde_json::json!({
+        "hotkey": "Ctrl+Shift+Space",
+        "hotkeyRegistered": state.hotkey_registered.load(Ordering::Relaxed),
+        "closeToTray": state.close_to_tray.load(Ordering::Relaxed)
+    })
+}
+
+#[tauri::command]
+fn set_close_to_tray(enabled: bool, state: State<'_, DesktopState>) {
+    state.close_to_tray.store(enabled, Ordering::Relaxed);
+}
 
 #[tauri::command]
 fn get_platform_info() -> serde_json::Value {
@@ -110,11 +146,7 @@ fn start_oauth_loopback(app: AppHandle) -> Result<serde_json::Value, String> {
                     let _ = stream.flush();
 
                     let _ = app.emit("slate-oauth-callback", serde_json::json!({ "status": status }));
-                    if let Some(win) = app.get_webview_window("main") {
-                        let _ = win.unminimize();
-                        let _ = win.show();
-                        let _ = win.set_focus();
-                    }
+                    focus_main_window(&app);
                     break;
                 }
                 Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock => {
@@ -133,9 +165,141 @@ fn start_oauth_loopback(app: AppHandle) -> Result<serde_json::Value, String> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default()
+        .manage(DesktopState {
+            close_to_tray: AtomicBool::new(true),
+            quitting: AtomicBool::new(false),
+            hotkey_registered: AtomicBool::new(false),
+        })
+        .plugin(tauri_plugin_notification::init());
+
+    #[cfg(desktop)]
+    let builder = builder
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            focus_main_window(app);
+        }))
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                let state = window.app_handle().state::<DesktopState>();
+                if state.close_to_tray.load(Ordering::Relaxed)
+                    && !state.quitting.load(Ordering::Relaxed)
+                {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+            }
+        });
+
+    builder
+        .setup(|app| {
+            #[cfg(desktop)]
+            {
+                let show_item = MenuItem::with_id(app, "show", "Show Slate", true, None::<&str>)?;
+                let capture_item = MenuItem::with_id(
+                    app,
+                    "quick_capture",
+                    "Quick Capture (Ctrl+Shift+Space)",
+                    true,
+                    None::<&str>,
+                )?;
+                let focus_item =
+                    MenuItem::with_id(app, "start_focus", "Start 25m Focus", true, None::<&str>)?;
+                let today_item =
+                    MenuItem::with_id(app, "today", "Jump to Today", true, None::<&str>)?;
+                let sep = PredefinedMenuItem::separator(app)?;
+                let quit_item = MenuItem::with_id(app, "quit", "Quit Slate", true, None::<&str>)?;
+
+                let menu = Menu::with_items(
+                    app,
+                    &[
+                        &show_item,
+                        &capture_item,
+                        &focus_item,
+                        &today_item,
+                        &sep,
+                        &quit_item,
+                    ],
+                )?;
+
+                let mut tray = TrayIconBuilder::with_id("slate-tray")
+                    .tooltip("Slate")
+                    .menu(&menu)
+                    .show_menu_on_left_click(false)
+                    .on_menu_event(|app, event| match event.id.as_ref() {
+                        "show" => focus_main_window(app),
+                        "quick_capture" => {
+                            focus_main_window(app);
+                            let _ = app.emit(
+                                "slate-tray-action",
+                                serde_json::json!({ "action": "quick-capture" }),
+                            );
+                        }
+                        "start_focus" => {
+                            focus_main_window(app);
+                            let _ = app.emit(
+                                "slate-tray-action",
+                                serde_json::json!({ "action": "start-focus" }),
+                            );
+                        }
+                        "today" => {
+                            focus_main_window(app);
+                            let _ = app.emit(
+                                "slate-tray-action",
+                                serde_json::json!({ "action": "today" }),
+                            );
+                        }
+                        "quit" => {
+                            app.state::<DesktopState>()
+                                .quitting
+                                .store(true, Ordering::Relaxed);
+                            app.exit(0);
+                        }
+                        _ => {}
+                    })
+                    .on_tray_icon_event(|tray, event| {
+                        if let TrayIconEvent::Click {
+                            button: MouseButton::Left,
+                            button_state: MouseButtonState::Up,
+                            ..
+                        } = event
+                        {
+                            focus_main_window(tray.app_handle());
+                        }
+                    });
+
+                if let Some(icon) = app.default_window_icon() {
+                    tray = tray.icon(icon.clone());
+                }
+                let _ = tray.build(app)?;
+
+                use tauri_plugin_global_shortcut::{
+                    Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState,
+                };
+                let shortcut =
+                    Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::Space);
+                let registered = app
+                    .global_shortcut()
+                    .on_shortcut(shortcut, |app, _shortcut, event| {
+                        if event.state() == ShortcutState::Pressed {
+                            focus_main_window(app);
+                            let _ = app.emit(
+                                "slate-tray-action",
+                                serde_json::json!({ "action": "quick-capture" }),
+                            );
+                        }
+                    })
+                    .is_ok();
+                app.state::<DesktopState>()
+                    .hotkey_registered
+                    .store(registered, Ordering::Relaxed);
+            }
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             get_platform_info,
+            get_desktop_status,
+            set_close_to_tray,
             open_external_url,
             start_oauth_loopback
         ])

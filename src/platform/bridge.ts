@@ -55,7 +55,67 @@ export async function listenDesktopOAuthCallback(
   return unlisten;
 }
 
+export interface DesktopStatus {
+  hotkey: string;
+  hotkeyRegistered: boolean;
+  closeToTray: boolean;
+}
+
+export type TrayAction = 'quick-capture' | 'start-focus' | 'today';
+
+export async function getDesktopStatus(): Promise<DesktopStatus | null> {
+  if (!isTauri()) return null;
+  try {
+    const { invoke } = await import('@tauri-apps/api/core');
+    return await invoke<DesktopStatus>('get_desktop_status');
+  } catch {
+    return null;
+  }
+}
+
+export async function setCloseToTray(enabled: boolean): Promise<void> {
+  if (!isTauri()) return;
+  try {
+    const { invoke } = await import('@tauri-apps/api/core');
+    await invoke('set_close_to_tray', { enabled });
+  } catch {
+    // Ignore on older runtimes
+  }
+}
+
+export async function listenDesktopTrayAction(
+  handler: (action: TrayAction) => void
+): Promise<() => void> {
+  if (!isTauri()) return () => {};
+  const { listen } = await import('@tauri-apps/api/event');
+  const unlisten = await listen<{ action?: TrayAction }>('slate-tray-action', (event) => {
+    const action = event.payload?.action;
+    if (action === 'quick-capture' || action === 'start-focus' || action === 'today') {
+      handler(action);
+    }
+  });
+  return unlisten;
+}
+
 export async function sendDesktopNotification(title: string, body: string): Promise<void> {
+  if (isTauri()) {
+    try {
+      const { isPermissionGranted, requestPermission, sendNotification } = await import(
+        '@tauri-apps/plugin-notification'
+      );
+      let granted = await isPermissionGranted();
+      if (!granted) {
+        const permission = await requestPermission();
+        granted = permission === 'granted';
+      }
+      if (granted) {
+        sendNotification({ title, body });
+      }
+      return;
+    } catch {
+      // Fall back to Web Notification API if plugin unavailable
+    }
+  }
   if (typeof Notification === 'undefined') return;
   if (Notification.permission === 'granted') {
     new Notification(title, { body });
