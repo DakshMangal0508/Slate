@@ -21,7 +21,7 @@ interface AuthScreenProps {
   shaderSpeed: number;
   onAuthenticated: (user: AuthUser, isNewAccount: boolean) => void;
   onSkipDemo: () => void;
-  onOpenLegal?: (page: 'privacy' | 'terms') => void;
+  onOpenLegal?: (page: 'privacy' | 'terms' | 'contact') => void;
 }
 
 /**
@@ -667,6 +667,16 @@ export function AuthScreen({
                       className="transition hover:text-white"
                     >
                       Terms
+                    </a>
+                    <a
+                      href="/contact"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        onOpenLegal('contact');
+                      }}
+                      className="transition hover:text-white"
+                    >
+                      Contact
                     </a>
                   </>
                 )}

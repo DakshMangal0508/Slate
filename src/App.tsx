@@ -59,10 +59,11 @@ const LegalPage = lazy(() =>
   import('./components/LegalPage').then((m) => ({ default: m.LegalPage }))
 );
 
-function parseLegalPath(pathname: string): 'privacy' | 'terms' | null {
+function parseLegalPath(pathname: string): 'privacy' | 'terms' | 'contact' | null {
   const clean = pathname.replace(/\/+$/, '').toLowerCase();
   if (clean === '/privacy' || clean === '/privacy-policy') return 'privacy';
   if (clean === '/terms' || clean === '/terms-of-service') return 'terms';
+  if (clean === '/contact' || clean === '/about' || clean === '/author') return 'contact';
   return null;
 }
 import { applyTheme, getThemeDef } from './lib/themes';
@@ -117,7 +118,7 @@ export function App() {
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [showAuthScreen, setShowAuthScreen] = useState(() => !loadState().authUser);
   const [showOnboarding, setShowOnboarding] = useState(false);
-  const [legalPage, setLegalPage] = useState<'privacy' | 'terms' | null>(() =>
+  const [legalPage, setLegalPage] = useState<'privacy' | 'terms' | 'contact' | null>(() =>
     parseLegalPath(window.location.pathname)
   );
   const [focusSession, setFocusSession] = useState<{
@@ -181,8 +182,9 @@ export function App() {
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
-  const openLegalPage = (page: 'privacy' | 'terms') => {
-    const nextPath = page === 'privacy' ? '/privacy' : '/terms';
+  const openLegalPage = (page: 'privacy' | 'terms' | 'contact') => {
+    const nextPath =
+      page === 'privacy' ? '/privacy' : page === 'terms' ? '/terms' : '/contact';
     if (window.location.pathname !== nextPath) {
       window.history.pushState({}, '', nextPath);
     }

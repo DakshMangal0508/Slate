@@ -69,7 +69,7 @@ interface SettingsViewProps {
   onDisconnectCalendar: (connectionId: string, provider: string) => Promise<void>;
   onImportLocalIcs: (file: File) => Promise<void>;
   onResetDemoData: () => void;
-  onOpenLegal?: (page: 'privacy' | 'terms') => void;
+  onOpenLegal?: (page: 'privacy' | 'terms' | 'contact') => void;
 }
 
 function downloadText(filename: string, content: string, mime: string) {
@@ -592,6 +592,16 @@ export function SettingsView({
                     className="font-medium transition hover:text-accent"
                   >
                     Terms of Service
+                  </a>
+                  <a
+                    href="/contact"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      onOpenLegal('contact');
+                    }}
+                    className="font-medium transition hover:text-accent"
+                  >
+                    Author &amp; Contact
                   </a>
                 </div>
               </div>

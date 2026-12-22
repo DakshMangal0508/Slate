@@ -1,11 +1,27 @@
-import { ArrowLeft, Calendar, FileText, Lock, Mail, ShieldCheck, Trash2 } from 'lucide-react';
+import {
+  ArrowLeft,
+  Calendar,
+  Check,
+  Code2,
+  Copy,
+  ExternalLink,
+  FileText,
+  Lock,
+  Mail,
+  MessageSquare,
+  Send,
+  ShieldCheck,
+  Trash2,
+  User,
+} from 'lucide-react';
 import { motion } from 'motion/react';
+import { useState } from 'react';
 import { ShaderBackdrop } from './ShaderBackdrop';
 import { SlateLogo } from './SlateLogo';
 import type { ShaderVariant } from '../types/planner';
 import type { ThemeDefinition } from '../lib/themes';
 
-export type LegalPageKind = 'privacy' | 'terms';
+export type LegalPageKind = 'privacy' | 'terms' | 'contact';
 
 interface LegalPageProps {
   page: LegalPageKind;
@@ -18,6 +34,9 @@ interface LegalPageProps {
 
 const EFFECTIVE_DATE = 'December 23, 2026';
 const CONTACT_EMAIL = 'en23cs301285@medicaps.ac.in';
+const GITHUB_URL = 'https://github.com/DakshMangal0508';
+const REPO_URL = 'https://github.com/DakshMangal0508/Slate';
+const ISSUES_URL = 'https://github.com/DakshMangal0508/Slate/issues';
 
 export function LegalPage({
   page,
@@ -28,6 +47,14 @@ export function LegalPage({
   onBack,
 }: LegalPageProps) {
   const isPrivacy = page === 'privacy';
+  const isTerms = page === 'terms';
+  const isContact = page === 'contact';
+
+  const navItems: { id: LegalPageKind; label: string }[] = [
+    { id: 'privacy', label: 'Privacy Policy' },
+    { id: 'terms', label: 'Terms of Service' },
+    { id: 'contact', label: 'Author & Contact' },
+  ];
 
   return (
     <div className="relative min-h-screen w-full overflow-y-auto bg-bg text-text">
@@ -65,31 +92,26 @@ export function LegalPage({
           </div>
 
           <nav
-            aria-label="Legal documents"
-            className="inline-flex items-center rounded-full border border-border/70 bg-surface/65 p-1 backdrop-blur-md"
+            aria-label="Legal and contact pages"
+            className="inline-flex flex-wrap items-center gap-1 rounded-full border border-border/70 bg-surface/65 p-1 backdrop-blur-md"
           >
-            <button
-              type="button"
-              onClick={() => onSwitchPage('privacy')}
-              className={`rounded-full px-3.5 py-1 text-xs font-semibold transition ${
-                isPrivacy
-                  ? 'bg-accent text-accent-fg shadow-sm'
-                  : 'text-muted hover:text-text'
-              }`}
-            >
-              Privacy Policy
-            </button>
-            <button
-              type="button"
-              onClick={() => onSwitchPage('terms')}
-              className={`rounded-full px-3.5 py-1 text-xs font-semibold transition ${
-                !isPrivacy
-                  ? 'bg-accent text-accent-fg shadow-sm'
-                  : 'text-muted hover:text-text'
-              }`}
-            >
-              Terms of Service
-            </button>
+            {navItems.map((item) => {
+              const active = page === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => onSwitchPage(item.id)}
+                  className={`rounded-full px-3.5 py-1 text-xs font-semibold transition ${
+                    active
+                      ? 'bg-accent text-accent-fg shadow-sm'
+                      : 'text-muted hover:text-text'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              );
+            })}
           </nav>
         </header>
 
@@ -105,28 +127,42 @@ export function LegalPage({
             <div className="inline-flex items-center gap-2 text-xs font-medium text-accent">
               {isPrivacy ? (
                 <ShieldCheck className="h-4 w-4" />
-              ) : (
+              ) : isTerms ? (
                 <FileText className="h-4 w-4" />
+              ) : (
+                <User className="h-4 w-4" />
               )}
-              <span>Effective {EFFECTIVE_DATE}</span>
+              <span>{isContact ? 'Creator & Support' : `Effective ${EFFECTIVE_DATE}`}</span>
             </div>
             <h1 className="font-display text-3xl font-bold tracking-tight text-text sm:text-4xl">
-              {isPrivacy ? 'Privacy Policy' : 'Terms of Service'}
+              {isPrivacy
+                ? 'Privacy Policy'
+                : isTerms
+                ? 'Terms of Service'
+                : 'Author & Contact'}
             </h1>
             <p className="max-w-2xl text-sm leading-relaxed text-muted">
               {isPrivacy
                 ? 'Slate is designed to keep your personal planning data private, portable, and under your control. This policy explains what we collect, how optional calendar sync works, and how to export or permanently delete your data.'
-                : 'These terms govern your use of Slate across web and desktop. We keep them concise and plain-language so you know what to expect when using the app.'}
+                : isTerms
+                ? 'These terms govern your use of Slate across web and desktop. We keep them concise and plain-language so you know what to expect when using the app.'
+                : 'Meet the builder behind Slate, report bugs, ask questions about calendar sync, or send feedback directly.'}
             </p>
           </div>
 
-          {isPrivacy ? <PrivacyContent /> : <TermsContent />}
+          {isPrivacy ? (
+            <PrivacyContent />
+          ) : isTerms ? (
+            <TermsContent />
+          ) : (
+            <ContactContent />
+          )}
         </motion.main>
 
         {/* Footer */}
         <footer className="mt-8 flex flex-wrap items-center justify-between gap-3 px-1 text-xs text-muted">
           <span>© 2026 Slate</span>
-          <div className="flex items-center gap-4">
+          <div className="flex flex-wrap items-center gap-4">
             <a
               href="/privacy"
               onClick={(e) => {
@@ -148,11 +184,15 @@ export function LegalPage({
               Terms of Service
             </a>
             <a
-              href={`mailto:${CONTACT_EMAIL}`}
+              href="/contact"
+              onClick={(e) => {
+                e.preventDefault();
+                onSwitchPage('contact');
+              }}
               className="inline-flex items-center gap-1 transition hover:text-text"
             >
               <Mail className="h-3.5 w-3.5" />
-              Contact
+              Author &amp; Contact
             </a>
           </div>
         </footer>
@@ -420,6 +460,225 @@ function TermsContent() {
             {CONTACT_EMAIL}
           </a>
           .
+        </p>
+      </Section>
+    </>
+  );
+}
+
+function ContactContent() {
+  const [topic, setTopic] = useState<'Feedback' | 'Bug report' | 'Calendar sync' | 'Privacy request' | 'Other'>('Feedback');
+  const [subject, setSubject] = useState('');
+  const [body, setBody] = useState('');
+  const [copiedEmail, setCopiedEmail] = useState(false);
+  const [copiedMsg, setCopiedMsg] = useState(false);
+
+  const composedSubject = `[Slate ${topic}] ${subject.trim() || 'Hello Daksh'}`;
+  const mailtoHref = `mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent(
+    composedSubject
+  )}&body=${encodeURIComponent(body.trim())}`;
+
+  const copyText = async (text: string, which: 'email' | 'msg') => {
+    try {
+      await navigator.clipboard.writeText(text);
+      if (which === 'email') {
+        setCopiedEmail(true);
+        window.setTimeout(() => setCopiedEmail(false), 1800);
+      } else {
+        setCopiedMsg(true);
+        window.setTimeout(() => setCopiedMsg(false), 1800);
+      }
+    } catch {
+      // Clipboard unavailable in restricted contexts
+    }
+  };
+
+  return (
+    <>
+      {/* Author card */}
+      <div className="surface-well flex flex-col gap-5 rounded-2xl p-5 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-center gap-4">
+          <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl border border-border/70 bg-surface/80 shadow-sm">
+            <SlateLogo size={38} motionMode="hover" />
+          </div>
+          <div className="space-y-1">
+            <h2 className="font-display text-xl font-bold tracking-tight text-text">
+              Daksh Mangal
+            </h2>
+            <p className="text-xs font-medium text-accent">
+              Creator of Slate
+            </p>
+            <p className="max-w-md text-xs leading-relaxed text-muted">
+              Designing and engineering Slate as a calm, offline-first daily planner across web,
+              desktop, and mobile.
+            </p>
+          </div>
+        </div>
+
+        <div className="flex shrink-0 flex-wrap gap-2">
+          <a
+            href={GITHUB_URL}
+            target="_blank"
+            rel="noreferrer"
+            className="btn-ghost inline-flex items-center gap-1.5 text-xs"
+          >
+            <Code2 className="h-3.5 w-3.5" />
+            GitHub
+            <ExternalLink className="h-3 w-3 opacity-60" />
+          </a>
+          <a
+            href={REPO_URL}
+            target="_blank"
+            rel="noreferrer"
+            className="btn-primary inline-flex items-center gap-1.5 text-xs"
+          >
+            View repo
+            <ExternalLink className="h-3 w-3" />
+          </a>
+        </div>
+      </div>
+
+      {/* Direct contact channels */}
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div className="surface-well flex flex-col justify-between gap-3 rounded-2xl p-4">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2 text-xs font-semibold text-text">
+              <Mail className="h-4 w-4 text-accent" />
+              Email directly
+            </div>
+            <p className="break-all font-mono text-xs text-muted">{CONTACT_EMAIL}</p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <a
+              href={`mailto:${CONTACT_EMAIL}`}
+              className="btn-ghost inline-flex items-center gap-1.5 text-xs"
+            >
+              Open mail app
+            </a>
+            <button
+              type="button"
+              onClick={() => copyText(CONTACT_EMAIL, 'email')}
+              className="btn-ghost inline-flex items-center gap-1.5 text-xs"
+            >
+              {copiedEmail ? (
+                <>
+                  <Check className="h-3.5 w-3.5 text-success" /> Copied
+                </>
+              ) : (
+                <>
+                  <Copy className="h-3.5 w-3.5" /> Copy email
+                </>
+              )}
+            </button>
+          </div>
+        </div>
+
+        <div className="surface-well flex flex-col justify-between gap-3 rounded-2xl p-4">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2 text-xs font-semibold text-text">
+              <MessageSquare className="h-4 w-4 text-water" />
+              GitHub Issues
+            </div>
+            <p className="text-xs leading-relaxed text-muted">
+              Found a bug or want to suggest a feature? Open an issue on the Slate repository.
+            </p>
+          </div>
+          <a
+            href={ISSUES_URL}
+            target="_blank"
+            rel="noreferrer"
+            className="btn-ghost inline-flex w-fit items-center gap-1.5 text-xs"
+          >
+            Open an issue
+            <ExternalLink className="h-3 w-3 opacity-60" />
+          </a>
+        </div>
+      </div>
+
+      {/* Interactive message composer */}
+      <Section title="Send a message" icon={<Send className="h-4 w-4 text-accent" />}>
+        <p className="text-xs text-muted">
+          Draft your message below to open it pre-filled in your email app, or copy it to the
+          clipboard.
+        </p>
+
+        <div className="space-y-3 pt-1">
+          <div className="flex flex-wrap gap-1.5">
+            {(['Feedback', 'Bug report', 'Calendar sync', 'Privacy request', 'Other'] as const).map(
+              (item) => (
+                <button
+                  key={item}
+                  type="button"
+                  onClick={() => setTopic(item)}
+                  className={`rounded-full border px-3 py-1 text-xs font-medium transition ${
+                    topic === item
+                      ? 'border-accent bg-accent-soft text-accent'
+                      : 'border-border/70 bg-bg/50 text-muted hover:text-text'
+                  }`}
+                >
+                  {item}
+                </button>
+              )
+            )}
+          </div>
+
+          <div>
+            <label className="mb-1 block text-xs font-medium text-muted">Subject</label>
+            <input
+              value={subject}
+              onChange={(e) => setSubject(e.target.value)}
+              placeholder="Short summary of your message"
+              className="input-field text-xs"
+            />
+          </div>
+
+          <div>
+            <label className="mb-1 block text-xs font-medium text-muted">Message</label>
+            <textarea
+              rows={4}
+              value={body}
+              onChange={(e) => setBody(e.target.value)}
+              placeholder="Share feedback, steps to reproduce an issue, or your question..."
+              className="input-field resize-y text-xs leading-relaxed"
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            <a
+              href={mailtoHref}
+              className="btn-primary inline-flex items-center gap-1.5 text-xs"
+            >
+              <Send className="h-3.5 w-3.5" />
+              Send via email
+            </a>
+            <button
+              type="button"
+              onClick={() =>
+                copyText(
+                  `To: ${CONTACT_EMAIL}\nSubject: ${composedSubject}\n\n${body.trim()}`,
+                  'msg'
+                )
+              }
+              className="btn-ghost inline-flex items-center gap-1.5 text-xs"
+            >
+              {copiedMsg ? (
+                <>
+                  <Check className="h-3.5 w-3.5 text-success" /> Message copied
+                </>
+              ) : (
+                <>
+                  <Copy className="h-3.5 w-3.5" /> Copy draft
+                </>
+              )}
+            </button>
+          </div>
+        </div>
+      </Section>
+
+      <Section title="Built with">
+        <p>
+          Slate is built with React 19, TypeScript, Tailwind CSS, Motion, Recharts, Paper Shaders,
+          Supabase, and Tauri v2 for native desktop packaging.
         </p>
       </Section>
     </>
