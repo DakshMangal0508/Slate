@@ -1,5 +1,5 @@
 import { Check, Flame, Plus, ShieldCheck, Trash2, Trophy, Zap } from 'lucide-react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { formatShortDate } from '../lib/date';
 import { buildHeatmap, computeHabitStreak } from '../lib/streaks';
 import type { ThemeDefinition } from '../lib/themes';
@@ -47,7 +47,7 @@ export function HabitsStreaksView({
   const [goalValue, setGoalValue] = useState('20');
   const [unit, setUnit] = useState('min');
 
-  const heatmap = buildHeatmap(state, logicalToday, 12);
+  const heatmap = useMemo(() => buildHeatmap(state, logicalToday, 12), [state, logicalToday]);
   const activeHabits = state.habits.filter((h) => !h.archivedAt);
 
   const handleSubmit = (e: React.FormEvent) => {

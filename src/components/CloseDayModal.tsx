@@ -1,5 +1,5 @@
 import { Flame, MoonStar, X } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { formatLongDate } from '../lib/date';
 import type { DailyJournal, DayPillarStatus } from '../types/planner';
 import { ProgressMorphButton } from './MicroInteractions';
@@ -35,6 +35,14 @@ export function CloseDayModal({
   const [blockers, setBlockers] = useState(journal?.eveningBlockers ?? '');
   const [gratitude, setGratitude] = useState(journal?.gratitude ?? '');
   const [mood, setMood] = useState<number>(journal?.mood ?? 4);
+
+  useEffect(() => {
+    if (!open) return;
+    setWins(journal?.eveningWins ?? '');
+    setBlockers(journal?.eveningBlockers ?? '');
+    setGratitude(journal?.gratitude ?? '');
+    setMood(journal?.mood ?? 4);
+  }, [open, dateStr, journal]);
 
   if (!open) return null;
 

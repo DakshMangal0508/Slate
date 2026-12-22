@@ -6,7 +6,7 @@ import {
   Mail,
   User,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createId } from '../lib/date';
 import { getSupabaseClient, isSupabaseConfigured } from '../lib/supabase';
 import type { ThemeDefinition, ThemeId } from '../lib/themes';
@@ -19,7 +19,7 @@ interface AuthScreenProps {
   theme: ThemeDefinition;
   shaderStyle: ShaderVariant;
   shaderSpeed: number;
-  onAuthenticated: (user: AuthUser, isNewAccount: boolean) => void;
+  onAuthenticated: (user: AuthUser, isNewAccount: boolean) => void | Promise<void>;
   onSkipDemo: () => void;
   onOpenLegal?: (page: 'privacy' | 'terms' | 'contact') => void;
 }
@@ -136,6 +136,13 @@ export function AuthScreen({
 
   const pal = SPLIT_PALETTES[theme.id] ?? SPLIT_PALETTES['midnight-mint'];
   const isSignup = mode === 'signup';
+  const switchTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (switchTimerRef.current) window.clearTimeout(switchTimerRef.current);
+    };
+  }, []);
 
   const switchMode = (next: 'signin' | 'signup') => {
     if (next === mode) return;
@@ -154,7 +161,8 @@ export function AuthScreen({
     setWaveSweepKey((k) => k + 1);
 
     // Swap form right as the wave crest crosses center, with zero dead pause
-    window.setTimeout(() => {
+    if (switchTimerRef.current) window.clearTimeout(switchTimerRef.current);
+    switchTimerRef.current = window.setTimeout(() => {
       setMode(next);
       requestAnimationFrame(() => setContentVisible(true));
     }, 200);
@@ -174,12 +182,17 @@ export function AuthScreen({
       return;
     }
     setSubmitting(true);
-    const { error: resetErr } = await client.auth.resetPasswordForEmail(trimmedEmail, {
-      redirectTo: window.location.origin,
-    });
-    setSubmitting(false);
-    if (resetErr) setError(resetErr.message);
-    else setMessage('Password reset email sent. Check your inbox for the recovery link.');
+    try {
+      const { error: resetErr } = await client.auth.resetPasswordForEmail(trimmedEmail, {
+        redirectTo: window.location.origin,
+      });
+      if (resetErr) setError(resetErr.message);
+      else setMessage('Password reset email sent. Check your inbox for the recovery link.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not send password reset email.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -194,8 +207,8 @@ export function AuthScreen({
       setError('Please enter a valid email address.');
       return;
     }
-    if (password.length < 6) {
-      setError('Password must be at least 6 characters.');
+    if (password.length < 8) {
+      setError('Password must be at least 8 characters.');
       return;
     }
 
@@ -221,7 +234,7 @@ export function AuthScreen({
               setSubmitting(false);
               return;
             }
-            onAuthenticated(
+            await onAuthenticated(
               {
                 id: data.user.id,
                 email: data.user.email ?? trimmedEmail,
@@ -245,7 +258,7 @@ export function AuthScreen({
           if (data.user) {
             const metaName =
               (data.user.user_metadata?.full_name as string | undefined) || trimmedName;
-            onAuthenticated(
+            await onAuthenticated(
               {
                 id: data.user.id,
                 email: data.user.email ?? trimmedEmail,
@@ -552,7 +565,7 @@ export function AuthScreen({
                         type={showPassword ? 'text' : 'password'}
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
-                        placeholder="At least 6 characters"
+                        placeholder="At least 8 characters"
                         autoComplete={isSignup ? 'new-password' : 'current-password'}
                         className="w-full rounded-full border border-white/15 bg-black/45 py-2.5 pl-10 pr-10 text-xs text-white placeholder:text-white/45 transition focus:border-white/50 focus:outline-none focus:ring-2 focus:ring-white/20 lg:bg-black/35 lg:backdrop-blur-md"
                       />

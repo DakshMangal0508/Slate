@@ -1,17 +1,77 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
-const CORS_HEADERS = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-};
+const DEFAULT_ALLOWED_ORIGINS = [
+  "https://slate-rho-teal.vercel.app",
+  "http://localhost:1420",
+  "http://127.0.0.1:1420",
+  "http://tauri.localhost",
+  "tauri://localhost",
+];
 
-function json(data: unknown, status = 200) {
-  return new Response(JSON.stringify(data), {
-    status,
-    headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
-  });
+function getAllowedOrigins(): Set<string> {
+  const extra = (Deno.env.get("ALLOWED_ORIGINS") ?? "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  return new Set([...DEFAULT_ALLOWED_ORIGINS, ...extra]);
+}
+
+function getCorsHeaders(req: Request) {
+  const origin = req.headers.get("Origin") ?? "";
+  const allowed = getAllowedOrigins();
+  const allowOrigin = allowed.has(origin) ? origin : DEFAULT_ALLOWED_ORIGINS[0];
+  return {
+    "Access-Control-Allow-Origin": allowOrigin,
+    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+    "Vary": "Origin",
+  };
+}
+
+function validateRedirectUrl(raw?: string | null): string | null {
+  if (!raw) return DEFAULT_ALLOWED_ORIGINS[0];
+  try {
+    const parsed = new URL(raw);
+    const isLoopbackHttp =
+      parsed.protocol === "http:" &&
+      (parsed.hostname === "localhost" ||
+        parsed.hostname === "127.0.0.1" ||
+        parsed.hostname === "tauri.localhost");
+    if (parsed.protocol !== "https:" && parsed.protocol !== "tauri:" && !isLoopbackHttp) {
+      return null;
+    }
+    const allowed = getAllowedOrigins();
+    if (!allowed.has(parsed.origin)) return null;
+    parsed.search = "";
+    parsed.hash = "";
+    return parsed.toString().replace(/\/+$/, "");
+  } catch {
+    return null;
+  }
+}
+
+function buildCalendarRedirect(base: string, status: string): Response {
+  const safeBase = validateRedirectUrl(base) ?? DEFAULT_ALLOWED_ORIGINS[0];
+  const target = new URL(safeBase);
+  target.searchParams.set("calendar", status);
+  return Response.redirect(target.toString(), 302);
+}
+
+function makeJson(req: Request) {
+  const headers = getCorsHeaders(req);
+  return (data: unknown, status = 200) =>
+    new Response(JSON.stringify(data), {
+      status,
+      headers: { ...headers, "Content-Type": "application/json" },
+    });
+}
+
+function parseValidIso(raw?: string | null): string | null {
+  if (!raw) return null;
+  const ms = Date.parse(raw);
+  if (!Number.isFinite(ms)) return null;
+  return new Date(ms).toISOString();
 }
 
 async function fetchAndStoreOutlookEvents(
@@ -181,7 +241,9 @@ async function getValidOutlookToken(
 }
 
 Deno.serve(async (req: Request) => {
-  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS_HEADERS });
+  const corsHeaders = getCorsHeaders(req);
+  const json = makeJson(req);
+  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
   const anonKey = Deno.env.get("SUPABASE_ANON_KEY")!;
@@ -202,16 +264,16 @@ Deno.serve(async (req: Request) => {
 
     if (!state) return new Response("Missing OAuth state", { status: 400 });
 
+    // Atomically consume OAuth state to prevent replay / TOCTOU races.
     const { data: stateRow, error: stateErr } = await admin
       .from("oauth_states")
-      .select("user_id, redirect_to, created_at, provider")
+      .delete()
       .eq("state", state)
+      .select("user_id, redirect_to, created_at, provider")
       .maybeSingle();
 
-    await admin.from("oauth_states").delete().eq("state", state);
-
     if (stateErr) {
-      console.error("Failed to read oauth_states:", stateErr.message);
+      console.error("Failed to consume oauth_states:", stateErr.message);
       return new Response("OAuth state lookup failed", { status: 500 });
     }
     const isExpired =
@@ -220,9 +282,9 @@ Deno.serve(async (req: Request) => {
       return new Response("Invalid or expired OAuth state", { status: 400 });
     }
 
-    const redirectBase = stateRow.redirect_to || "http://localhost:1420";
+    const redirectBase = validateRedirectUrl(stateRow.redirect_to) ?? DEFAULT_ALLOWED_ORIGINS[0];
     if (oauthErr || !code) {
-      return Response.redirect(`${redirectBase}?calendar=outlook-cancelled`, 302);
+      return buildCalendarRedirect(redirectBase, "outlook-cancelled");
     }
 
     const tokenUrl = `https://login.microsoftonline.com/${encodeURIComponent(
@@ -244,7 +306,7 @@ Deno.serve(async (req: Request) => {
     if (!tokenRes.ok) {
       const errBody = await tokenRes.text().catch(() => "");
       console.error("Outlook token exchange failed:", tokenRes.status, errBody);
-      return Response.redirect(`${redirectBase}?calendar=outlook-error`, 302);
+      return buildCalendarRedirect(redirectBase, "outlook-error");
     }
 
     const tokens = (await tokenRes.json()) as {
@@ -256,6 +318,11 @@ Deno.serve(async (req: Request) => {
     const calListRes = await fetch("https://graph.microsoft.com/v1.0/me/calendars", {
       headers: { Authorization: `Bearer ${tokens.access_token}` },
     });
+    if (!calListRes.ok) {
+      const errBody = await calListRes.text().catch(() => "");
+      console.error("Outlook calendar list failed:", calListRes.status, errBody);
+      return buildCalendarRedirect(redirectBase, "outlook-error");
+    }
     const calList = (await calListRes.json()) as {
       value?: Array<{
         id: string;
@@ -287,7 +354,7 @@ Deno.serve(async (req: Request) => {
 
       if (connErr || !conn) {
         console.error("Failed to insert Outlook calendar connection:", connErr?.message);
-        return Response.redirect(`${redirectBase}?calendar=outlook-error`, 302);
+        return buildCalendarRedirect(redirectBase, "outlook-error");
       }
 
       const { error: tokErr } = await admin.from("calendar_tokens").upsert({
@@ -301,7 +368,7 @@ Deno.serve(async (req: Request) => {
       });
       if (tokErr) {
         console.error("Failed to upsert Outlook calendar token:", tokErr.message);
-        return Response.redirect(`${redirectBase}?calendar=outlook-error`, 302);
+        return buildCalendarRedirect(redirectBase, "outlook-error");
       }
 
       await fetchAndStoreOutlookEvents(
@@ -313,7 +380,7 @@ Deno.serve(async (req: Request) => {
       );
     }
 
-    return Response.redirect(`${redirectBase}?calendar=outlook-connected`, 302);
+    return buildCalendarRedirect(redirectBase, "outlook-connected");
   }
 
   // Authenticated POST actions
@@ -365,15 +432,21 @@ Deno.serve(async (req: Request) => {
       });
     }
 
+    const safeRedirect = validateRedirectUrl(body.redirectTo);
+    if (!safeRedirect) {
+      return json({ ok: false, error: "Invalid redirect URL." }, 400);
+    }
+
     const state = crypto.randomUUID() + crypto.randomUUID().replace(/-/g, "");
     const { error: insertErr } = await admin.from("oauth_states").insert({
       state,
       user_id: user.id,
       provider: "outlook",
-      redirect_to: body.redirectTo || "http://localhost:1420",
+      redirect_to: safeRedirect,
     });
     if (insertErr) {
-      return json({ ok: false, error: `Failed to start OAuth session: ${insertErr.message}` }, 500);
+      console.error("Failed to persist oauth_states:", insertErr.message);
+      return json({ ok: false, error: "Failed to start OAuth session." }, 500);
     }
 
     const authUrl = new URL(
@@ -510,7 +583,8 @@ Deno.serve(async (req: Request) => {
         .select("id")
         .single();
       if (insErr || !inserted) {
-        return json({ ok: false, error: insErr?.message ?? "Failed to add calendar." }, 500);
+        console.error("Failed to add Outlook calendar:", insErr?.message);
+        return json({ ok: false, error: "Failed to add calendar." }, 500);
       }
       connectionId = inserted.id;
     }
@@ -536,15 +610,22 @@ Deno.serve(async (req: Request) => {
   }
 
   if (body.action === "set-sync-direction") {
-    if (!body.connectionId || !body.syncDirection) {
-      return json({ ok: false, error: "connectionId and syncDirection required" }, 400);
+    if (
+      !body.connectionId ||
+      (body.syncDirection !== "read" && body.syncDirection !== "two_way")
+    ) {
+      return json({ ok: false, error: "Valid connectionId and syncDirection required" }, 400);
     }
     const { error: updErr } = await admin
       .from("calendar_connections")
       .update({ sync_direction: body.syncDirection })
       .eq("id", body.connectionId)
-      .eq("user_id", user.id);
-    if (updErr) return json({ ok: false, error: updErr.message }, 500);
+      .eq("user_id", user.id)
+      .eq("provider", "outlook");
+    if (updErr) {
+      console.error("Failed to update Outlook sync direction:", updErr.message);
+      return json({ ok: false, error: "Failed to update sync direction." }, 500);
+    }
     return json({ ok: true });
   }
 
@@ -559,6 +640,9 @@ Deno.serve(async (req: Request) => {
       .eq("id", body.blockId)
       .eq("user_id", user.id)
       .maybeSingle();
+    if (!blockRow) {
+      return json({ ok: false, error: "Time block not found. Sync your planner first." }, 404);
+    }
 
     const { data: cList } = await admin
       .from("calendar_connections")
@@ -594,16 +678,19 @@ Deno.serve(async (req: Request) => {
       return json({ ok: true, deleted: true });
     }
 
-    const startIso = body.startIso || (blockRow?.start_at as string);
-    const endIso = body.endIso || (blockRow?.end_at as string);
+    const startIso = parseValidIso(body.startIso || (blockRow.start_at as string));
+    const endIso = parseValidIso(body.endIso || (blockRow.end_at as string));
+    if (!startIso || !endIso || Date.parse(endIso) <= Date.parse(startIso)) {
+      return json({ ok: false, error: "Valid startIso and endIso (end after start) are required." }, 400);
+    }
     const eventPayload = {
-      subject: body.title || (blockRow?.title as string) || "Slate Focus Block",
+      subject: body.title || (blockRow.title as string) || "Slate Focus Block",
       body: {
         contentType: "text",
-        content: body.notes ?? (blockRow?.notes as string | null) ?? "Synced from Slate",
+        content: body.notes ?? (blockRow.notes as string | null) ?? "Synced from Slate",
       },
-      start: { dateTime: new Date(startIso).toISOString().replace("Z", ""), timeZone: "UTC" },
-      end: { dateTime: new Date(endIso).toISOString().replace("Z", ""), timeZone: "UTC" },
+      start: { dateTime: startIso.replace("Z", ""), timeZone: "UTC" },
+      end: { dateTime: endIso.replace("Z", ""), timeZone: "UTC" },
     };
 
     const mRes = await fetch(

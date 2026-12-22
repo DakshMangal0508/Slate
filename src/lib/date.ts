@@ -8,13 +8,26 @@ export function pad2(n: number): string {
  * toward the previous day's streak.
  */
 export function getLogicalDate(date: Date = new Date(), dayStartHour = 4): string {
-  const shifted = new Date(date.getTime() - dayStartHour * 60 * 60 * 1000);
+  const shifted = new Date(
+    date.getFullYear(),
+    date.getMonth(),
+    date.getDate(),
+    date.getHours() - dayStartHour,
+    date.getMinutes(),
+    date.getSeconds(),
+    date.getMilliseconds()
+  );
   return `${shifted.getFullYear()}-${pad2(shifted.getMonth() + 1)}-${pad2(shifted.getDate())}`;
 }
 
 export function parseLocalDate(dateStr: string): Date {
-  const [y, m, d] = dateStr.split('-').map(Number);
-  return new Date(y, m - 1, d, 12, 0, 0, 0);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr.trim());
+  if (!match) return new Date();
+  const y = Number(match[1]);
+  const m = Number(match[2]);
+  const d = Number(match[3]);
+  const dt = new Date(y, m - 1, d, 12, 0, 0, 0);
+  return Number.isNaN(dt.getTime()) ? new Date() : dt;
 }
 
 export function addDays(dateStr: string, delta: number): string {
@@ -53,7 +66,7 @@ export function formatHumanDate(dateStr: string, todayStr: string): string {
 }
 
 export function formatMinutes(totalMin: number): string {
-  const clamped = Math.max(0, Math.min(24 * 60, totalMin));
+  const clamped = Math.round(Math.max(0, Math.min(24 * 60, totalMin)));
   const h24 = Math.floor(clamped / 60);
   const m = clamped % 60;
   const suffix = h24 >= 12 ? 'PM' : 'AM';

@@ -345,16 +345,34 @@ export function ProgressMorphButton({
   type?: 'button' | 'submit';
 }) {
   const [phase, setPhase] = useState<'idle' | 'working' | 'done'>('idle');
+  const resetTimerRef = useRef<number | null>(null);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      if (resetTimerRef.current) window.clearTimeout(resetTimerRef.current);
+    };
+  }, []);
 
   const run = async () => {
     if (phase !== 'idle') return;
     setPhase('working');
-    await Promise.all([
-      Promise.resolve(onAction()),
-      new Promise((r) => window.setTimeout(r, durationMs)),
-    ]);
-    setPhase('done');
-    window.setTimeout(() => setPhase('idle'), 1300);
+    try {
+      await Promise.all([
+        Promise.resolve(onAction()),
+        new Promise((r) => window.setTimeout(r, durationMs)),
+      ]);
+      if (!mountedRef.current) return;
+      setPhase('done');
+      if (resetTimerRef.current) window.clearTimeout(resetTimerRef.current);
+      resetTimerRef.current = window.setTimeout(() => {
+        if (mountedRef.current) setPhase('idle');
+      }, 1300);
+    } catch {
+      if (mountedRef.current) setPhase('idle');
+    }
   };
 
   return (

@@ -15,7 +15,7 @@ import {
   User,
 } from 'lucide-react';
 import { motion } from 'motion/react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ShaderBackdrop } from './ShaderBackdrop';
 import { SlateLogo } from './SlateLogo';
 import type { ShaderVariant } from '../types/planner';
@@ -272,16 +272,18 @@ function PrivacyContent() {
         </p>
         <ul className="list-disc space-y-1.5 pl-5">
           <li>
-            <strong className="text-text">Google Calendar (OAuth 2.0):</strong> Uses{' '}
-            <code className="font-mono text-xs text-text">calendar.readonly</code> to list your
-            selected calendars and pull events into Today and Week views, and{' '}
-            <code className="font-mono text-xs text-text">calendar.events</code> when you choose to
-            push, update, or remove Slate focus blocks in your Google Calendar.
+            <strong className="text-text">Google Calendar (OAuth 2.0):</strong> Requests{' '}
+            <code className="font-mono text-xs text-text">calendar.readonly</code> and{' '}
+            <code className="font-mono text-xs text-text">calendar.events</code> when you connect
+            your account, so Slate can list your selected calendars, pull events into Today and Week
+            views, and push, update, or remove Slate focus blocks when you choose two-way sync.
           </li>
           <li>
-            <strong className="text-text">Microsoft Outlook (OAuth 2.0):</strong> Uses Microsoft
-            Graph calendar permissions to read selected calendars and optionally sync Slate focus
-            blocks back to your Outlook calendar.
+            <strong className="text-text">Microsoft Outlook (OAuth 2.0):</strong> Requests Microsoft
+            Graph <code className="font-mono text-xs text-text">Calendars.Read</code> and{' '}
+            <code className="font-mono text-xs text-text">Calendars.ReadWrite</code> when you
+            connect your account, so Slate can read selected calendars and sync Slate focus blocks
+            back when you choose two-way sync.
           </li>
           <li>
             <strong className="text-text">Apple Calendar (iCloud CalDAV):</strong> Connects using an
@@ -472,6 +474,15 @@ function ContactContent() {
   const [body, setBody] = useState('');
   const [copiedEmail, setCopiedEmail] = useState(false);
   const [copiedMsg, setCopiedMsg] = useState(false);
+  const emailTimerRef = useRef<number | null>(null);
+  const msgTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (emailTimerRef.current) window.clearTimeout(emailTimerRef.current);
+      if (msgTimerRef.current) window.clearTimeout(msgTimerRef.current);
+    };
+  }, []);
 
   const composedSubject = `[Slate ${topic}] ${subject.trim() || 'Hello Daksh'}`;
   const mailtoHref = `mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent(
@@ -483,10 +494,12 @@ function ContactContent() {
       await navigator.clipboard.writeText(text);
       if (which === 'email') {
         setCopiedEmail(true);
-        window.setTimeout(() => setCopiedEmail(false), 1800);
+        if (emailTimerRef.current) window.clearTimeout(emailTimerRef.current);
+        emailTimerRef.current = window.setTimeout(() => setCopiedEmail(false), 1800);
       } else {
         setCopiedMsg(true);
-        window.setTimeout(() => setCopiedMsg(false), 1800);
+        if (msgTimerRef.current) window.clearTimeout(msgTimerRef.current);
+        msgTimerRef.current = window.setTimeout(() => setCopiedMsg(false), 1800);
       }
     } catch {
       // Clipboard unavailable in restricted contexts

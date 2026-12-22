@@ -333,20 +333,93 @@ export async function pullAllRemoteState(
     templateItemsRes,
   ] = await Promise.all([
     client.from('profiles').select('*').eq('id', userId).maybeSingle(),
-    client.from('tasks').select('*').eq('user_id', userId).is('deleted_at', null),
-    client.from('time_blocks').select('*').eq('user_id', userId).is('deleted_at', null),
-    client.from('habits').select('*').eq('user_id', userId).is('deleted_at', null),
+    client
+      .from('tasks')
+      .select('*')
+      .eq('user_id', userId)
+      .is('deleted_at', null)
+      .order('position', { ascending: true })
+      .order('created_at', { ascending: true }),
+    client
+      .from('time_blocks')
+      .select('*')
+      .eq('user_id', userId)
+      .is('deleted_at', null)
+      .order('start_at', { ascending: true }),
+    client
+      .from('habits')
+      .select('*')
+      .eq('user_id', userId)
+      .is('deleted_at', null)
+      .order('created_at', { ascending: true }),
     client.from('habit_logs').select('*').eq('user_id', userId).is('deleted_at', null),
-    client.from('water_logs').select('*').eq('user_id', userId).is('deleted_at', null),
+    client
+      .from('water_logs')
+      .select('*')
+      .eq('user_id', userId)
+      .is('deleted_at', null)
+      .order('logged_at', { ascending: true }),
     client.from('daily_journals').select('*').eq('user_id', userId).is('deleted_at', null),
-    client.from('quick_notes').select('*').eq('user_id', userId).is('deleted_at', null),
-    client.from('books').select('*').eq('user_id', userId).is('deleted_at', null),
-    client.from('focus_goals').select('*').eq('user_id', userId).is('deleted_at', null),
+    client
+      .from('quick_notes')
+      .select('*')
+      .eq('user_id', userId)
+      .is('deleted_at', null)
+      .order('created_at', { ascending: false }),
+    client
+      .from('books')
+      .select('*')
+      .eq('user_id', userId)
+      .is('deleted_at', null)
+      .order('created_at', { ascending: true }),
+    client
+      .from('focus_goals')
+      .select('*')
+      .eq('user_id', userId)
+      .is('deleted_at', null)
+      .order('position', { ascending: true }),
     client.from('focus_milestones').select('*').eq('user_id', userId).is('deleted_at', null),
-    client.from('recurring_rules').select('*').eq('user_id', userId).is('deleted_at', null),
-    client.from('day_templates').select('*').eq('user_id', userId).is('deleted_at', null),
-    client.from('day_template_items').select('*').eq('user_id', userId).is('deleted_at', null),
+    client
+      .from('recurring_rules')
+      .select('*')
+      .eq('user_id', userId)
+      .is('deleted_at', null)
+      .order('created_at', { ascending: true }),
+    client
+      .from('day_templates')
+      .select('*')
+      .eq('user_id', userId)
+      .is('deleted_at', null)
+      .order('created_at', { ascending: true }),
+    client
+      .from('day_template_items')
+      .select('*')
+      .eq('user_id', userId)
+      .is('deleted_at', null)
+      .order('position', { ascending: true }),
   ]);
+
+  // Abort merge on ANY query error so transient failures never wipe local state with empty arrays.
+  const allErrors = [
+    profileRes.error,
+    tasksRes.error,
+    blocksRes.error,
+    habitsRes.error,
+    habitLogsRes.error,
+    waterRes.error,
+    journalsRes.error,
+    notesRes.error,
+    booksRes.error,
+    goalsRes.error,
+    milestonesRes.error,
+    rulesRes.error,
+    templatesRes.error,
+    templateItemsRes.error,
+  ].filter(Boolean);
+  if (allErrors.length > 0) {
+    console.error('pullAllRemoteState aborted due to query error(s):', allErrors[0]);
+    return null;
+  }
 
   const profilePatch = profileRes.data ? rowToProfile(userId, profileRes.data) : undefined;
 
@@ -805,27 +878,81 @@ export async function pushAllLocalState(userId: string, state: PlannerState): Pr
 
   await pushRemoteProfile(userId, state.profile);
 
-  const ops: Promise<unknown>[] = [];
-  state.tasks.forEach((t) => ops.push(upsertTableRow('tasks', taskToRow(userId, t))));
-  state.timeBlocks.forEach((b) => ops.push(upsertTableRow('time_blocks', blockToRow(userId, b))));
-  state.habits.forEach((h) => ops.push(upsertTableRow('habits', habitToRow(userId, h))));
-  state.habitLogs.forEach((l) =>
-    ops.push(upsertTableRow('habit_logs', habitLogToRow(userId, l), 'habit_id,local_date'))
-  );
-  state.waterLogs.forEach((w) => ops.push(upsertTableRow('water_logs', waterLogToRow(userId, w))));
-  state.journals.forEach((j) =>
-    ops.push(upsertTableRow('daily_journals', journalToRow(userId, j), 'user_id,local_date'))
-  );
-  state.quickNotes.forEach((n) => ops.push(upsertTableRow('quick_notes', noteToRow(userId, n))));
-  state.books.forEach((b) => ops.push(upsertTableRow('books', bookToRow(userId, b))));
-  state.focusGoals.forEach((g, idx) =>
-    ops.push(upsertTableRow('focus_goals', focusGoalToRow(userId, g, idx)))
-  );
-  state.recurringRules.forEach((r) =>
-    ops.push(upsertTableRow('recurring_rules', recurringRuleToRow(userId, r)))
-  );
+  const batchUpsert = async (
+    table: string,
+    rows: Record<string, unknown>[],
+    onConflict?: string
+  ) => {
+    if (rows.length === 0) return;
+    const query = onConflict
+      ? client.from(table).upsert(rows, { onConflict })
+      : client.from(table).upsert(rows);
+    const { error } = await query;
+    if (error) console.error(`pushAllLocalState failed for ${table}:`, error.message);
+  };
 
-  await Promise.allSettled(ops);
+  const milestoneRows: Record<string, unknown>[] = [];
+  state.focusGoals.forEach((g) => {
+    (g.subMilestones ?? []).forEach((m) => {
+      milestoneRows.push({
+        id: m.id,
+        user_id: userId,
+        goal_id: g.id,
+        title: m.title,
+        done: Boolean(m.done),
+      });
+    });
+  });
+
+  const templateRows: Record<string, unknown>[] = [];
+  const templateItemRows: Record<string, unknown>[] = [];
+  state.dayTemplates.forEach((t) => {
+    templateRows.push({
+      id: t.id,
+      user_id: userId,
+      name: t.name,
+      description: t.description ?? '',
+      morning_prompt: t.morningPrompt ?? '',
+    });
+    t.items.forEach((item, idx) => {
+      templateItemRows.push({
+        id: item.id,
+        user_id: userId,
+        template_id: t.id,
+        item_type: item.itemType,
+        title: item.title,
+        start_min: item.startMin ?? null,
+        duration_min: item.durationMin ?? null,
+        priority: item.priority ?? 'medium',
+        is_top_three: Boolean(item.isTopThree),
+        position: idx,
+      });
+    });
+  });
+
+  await Promise.allSettled([
+    batchUpsert('tasks', state.tasks.map((t) => taskToRow(userId, t))),
+    batchUpsert('time_blocks', state.timeBlocks.map((b) => blockToRow(userId, b))),
+    batchUpsert('habits', state.habits.map((h) => habitToRow(userId, h))),
+    batchUpsert(
+      'habit_logs',
+      state.habitLogs.map((l) => habitLogToRow(userId, l)),
+      'habit_id,local_date'
+    ),
+    batchUpsert('water_logs', state.waterLogs.map((w) => waterLogToRow(userId, w))),
+    batchUpsert(
+      'daily_journals',
+      state.journals.map((j) => journalToRow(userId, j)),
+      'user_id,local_date'
+    ),
+    batchUpsert('quick_notes', state.quickNotes.map((n) => noteToRow(userId, n))),
+    batchUpsert('books', state.books.map((b) => bookToRow(userId, b))),
+    batchUpsert('focus_goals', state.focusGoals.map((g, idx) => focusGoalToRow(userId, g, idx))),
+    batchUpsert('focus_milestones', milestoneRows),
+    batchUpsert('recurring_rules', state.recurringRules.map((r) => recurringRuleToRow(userId, r))),
+    batchUpsert('day_templates', templateRows),
+    batchUpsert('day_template_items', templateItemRows),
+  ]);
 }
 
 /**

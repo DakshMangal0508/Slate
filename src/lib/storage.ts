@@ -752,6 +752,15 @@ export function saveState(state: PlannerState): void {
   }
 }
 
+export function clearStoredState(): void {
+  try {
+    localStorage.removeItem(STORAGE_KEY);
+    localStorage.removeItem('dayframe_state_v2');
+  } catch {
+    // ignore storage errors
+  }
+}
+
 export function exportAsJson(state: PlannerState): string {
   return JSON.stringify(state, null, 2);
 }

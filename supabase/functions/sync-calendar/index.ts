@@ -1,41 +1,142 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
-const CORS_HEADERS = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-};
+const DEFAULT_ALLOWED_ORIGINS = [
+  "https://slate-rho-teal.vercel.app",
+  "http://localhost:1420",
+  "http://127.0.0.1:1420",
+  "http://tauri.localhost",
+  "tauri://localhost",
+];
 
-function json(data: unknown, status = 200) {
-  return new Response(JSON.stringify(data), {
-    status,
-    headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
-  });
+function getCorsHeaders(req: Request) {
+  const extra = (Deno.env.get("ALLOWED_ORIGINS") ?? "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const allowed = new Set([...DEFAULT_ALLOWED_ORIGINS, ...extra]);
+  const origin = req.headers.get("Origin") ?? "";
+  return {
+    "Access-Control-Allow-Origin": allowed.has(origin) ? origin : DEFAULT_ALLOWED_ORIGINS[0],
+    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Vary": "Origin",
+  };
 }
 
-function isSafeHttpsCalendarUrl(raw: string): boolean {
+function makeJson(req: Request) {
+  const headers = getCorsHeaders(req);
+  return (data: unknown, status = 200) =>
+    new Response(JSON.stringify(data), {
+      status,
+      headers: { ...headers, "Content-Type": "application/json" },
+    });
+}
+
+const MAX_ICS_BYTES = 5 * 1024 * 1024;
+
+function isPrivateIp(ip: string): boolean {
+  const lower = ip.toLowerCase().replace(/^\[|\]$/g, "");
+  // IPv6 loopback, unspecified, unique-local, link-local, mapped IPv4
+  if (lower.includes(":")) {
+    if (lower === "::1" || lower === "::" || lower.startsWith("fc") || lower.startsWith("fd") || lower.startsWith("fe8") || lower.startsWith("fe9") || lower.startsWith("fea") || lower.startsWith("feb")) {
+      return true;
+    }
+    const mapped = lower.match(/::ffff:(\d+\.\d+\.\d+\.\d+)$/);
+    if (mapped) return isPrivateIp(mapped[1]);
+    return false;
+  }
+  const parts = lower.split(".");
+  if (parts.length !== 4 || parts.some((p) => !/^\d+$/.test(p))) return true;
+  const [a, b] = parts.map(Number);
+  if (parts.some((p) => Number(p) > 255)) return true;
+  if (a === 0 || a === 10 || a === 127) return true;
+  if (a === 100 && b >= 64 && b <= 127) return true; // CGNAT
+  if (a === 169 && b === 254) return true; // link-local / cloud metadata
+  if (a === 172 && b >= 16 && b <= 31) return true;
+  if (a === 192 && b === 168) return true;
+  if (a >= 224) return true; // multicast / reserved
+  return false;
+}
+
+async function isSafeHttpsCalendarUrl(raw: string): Promise<boolean> {
   try {
     const url = new URL(raw);
     if (url.protocol !== "https:") return false;
     if (url.port && url.port !== "443") return false;
-    const host = url.hostname.toLowerCase();
+    if (url.username || url.password) return false;
+    const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
     if (
       host === "localhost" ||
       host.endsWith(".local") ||
       host.endsWith(".internal") ||
-      /^127\./.test(host) ||
-      /^10\./.test(host) ||
-      /^192\.168\./.test(host) ||
-      /^169\.254\./.test(host) ||
-      /^172\.(1[6-9]|2\d|3[01])\./.test(host)
+      host.endsWith(".localhost") ||
+      /^\d+$/.test(host) ||
+      /^0x[0-9a-f]+$/i.test(host)
     ) {
+      return false;
+    }
+    if (/^\d+\.\d+\.\d+\.\d+$/.test(host) || host.includes(":")) {
+      return !isPrivateIp(host);
+    }
+    // Check DNS resolution when supported by runtime to mitigate DNS rebinding to private IPs.
+    try {
+      const aRecords = await Deno.resolveDns(host, "A").catch(() => [] as string[]);
+      const aaaaRecords = await Deno.resolveDns(host, "AAAA").catch(() => [] as string[]);
+      const all = [...aRecords, ...aaaaRecords];
+      if (all.length === 0) return false;
+      if (all.some(isPrivateIp)) return false;
+    } catch {
+      // Fallback: disallow if DNS check fails in a strict environment
       return false;
     }
     return true;
   } catch {
     return false;
   }
+}
+
+async function safeFetchIcs(url: string): Promise<{ ok: true; text: string } | { ok: false; status?: number }> {
+  let current = url;
+  for (let hop = 0; hop < 4; hop++) {
+    if (!(await isSafeHttpsCalendarUrl(current))) return { ok: false };
+    const res = await fetch(current, {
+      headers: { "User-Agent": "SlateCalendarSync/1.0" },
+      redirect: "manual",
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (res.status >= 300 && res.status < 400) {
+      const loc = res.headers.get("location");
+      if (!loc) return { ok: false, status: res.status };
+      current = new URL(loc, current).toString();
+      continue;
+    }
+    if (!res.ok) return { ok: false, status: res.status };
+    const len = Number(res.headers.get("content-length") ?? "0");
+    if (Number.isFinite(len) && len > MAX_ICS_BYTES) return { ok: false, status: 413 };
+    if (!res.body) return { ok: true, text: await res.text() };
+    const reader = res.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > MAX_ICS_BYTES) {
+        await reader.cancel().catch(() => {});
+        return { ok: false, status: 413 };
+      }
+      chunks.push(value);
+    }
+    const merged = new Uint8Array(total);
+    let offset = 0;
+    for (const c of chunks) {
+      merged.set(c, offset);
+      offset += c.byteLength;
+    }
+    return { ok: true, text: new TextDecoder().decode(merged) };
+  }
+  return { ok: false };
 }
 
 interface ParsedEvent {
@@ -70,8 +171,10 @@ function parseIcsDate(value: string): { iso: string; localDate: string; isAllDay
   if (!match) return null;
   const [, y, m, d, hh, mm, ss, z] = match;
   const iso = `${y}-${m}-${d}T${hh}:${mm}:${ss}${z || "Z"}`;
+  const dt = new Date(iso);
+  if (Number.isNaN(dt.getTime())) return null;
   return {
-    iso: new Date(iso).toISOString(),
+    iso: dt.toISOString(),
     localDate: `${y}-${m}-${d}`,
     isAllDay: false,
   };
@@ -151,7 +254,9 @@ function parseIcsEvents(icsText: string): ParsedEvent[] {
 }
 
 Deno.serve(async (req: Request) => {
-  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS_HEADERS });
+  const corsHeaders = getCorsHeaders(req);
+  const json = makeJson(req);
+  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
 
   const authHeader = req.headers.get("Authorization");
@@ -193,22 +298,28 @@ Deno.serve(async (req: Request) => {
 
   if (action === "connect") {
     const icsUrl = (body.icsUrl ?? "").trim();
-    if (!isSafeHttpsCalendarUrl(icsUrl)) {
-      return json({ error: "Please provide a valid public https:// Google Calendar or .ics URL." }, 400);
+    const fetched = await safeFetchIcs(icsUrl);
+    if (!fetched.ok) {
+      return json(
+        {
+          error: fetched.status
+            ? `Could not fetch calendar feed (HTTP ${fetched.status}).`
+            : "Please provide a valid public https:// Google Calendar or .ics URL.",
+        },
+        400
+      );
     }
-
-    const res = await fetch(icsUrl, { headers: { "User-Agent": "SlateCalendarSync/1.0" } });
-    if (!res.ok) {
-      return json({ error: `Could not fetch calendar feed (HTTP ${res.status}).` }, 400);
-    }
-    const text = await res.text();
+    const text = fetched.text;
     if (!text.includes("BEGIN:VCALENDAR")) {
       return json({ error: "The URL did not return a valid iCal (.ics) feed." }, 400);
     }
 
     const events = parseIcsEvents(text);
-    const provider = icsUrl.includes("calendar.google.com") ? "google" : "ics";
-    const displayName = (body.displayName ?? "").trim() || (provider === "google" ? "Google Calendar" : "External Calendar");
+    // Keep ICS URL connections typed as 'ics' so they never collide with OAuth Google connections.
+    const provider = "ics";
+    const displayName =
+      (body.displayName ?? "").trim() ||
+      (icsUrl.includes("calendar.google.com") ? "Google Calendar (iCal)" : "External Calendar");
 
     const { data: conn, error: connErr } = await admin
       .from("calendar_connections")
@@ -225,7 +336,10 @@ Deno.serve(async (req: Request) => {
       .select("id, provider, display_name, color, last_synced_at, is_enabled")
       .single();
 
-    if (connErr || !conn) return json({ error: connErr?.message ?? "Failed to save calendar" }, 500);
+    if (connErr || !conn) {
+      console.error("Failed to save calendar connection:", connErr?.message);
+      return json({ error: "Failed to save calendar." }, 500);
+    }
 
     if (events.length > 0) {
       const rows = events.map((ev) => ({
@@ -248,25 +362,26 @@ Deno.serve(async (req: Request) => {
     return json({ ok: true, connection: conn, syncedCount: events.length });
   }
 
-  // action === "sync": refresh one or all enabled connections
+  // action === "sync": refresh one or all enabled ICS feed connections only
   let q = admin
     .from("calendar_connections")
     .select("id, external_calendar_id")
     .eq("user_id", user.id)
+    .eq("provider", "ics")
     .eq("is_enabled", true);
   if (body.connectionId) q = q.eq("id", body.connectionId);
 
   const { data: conns, error: listErr } = await q;
-  if (listErr) return json({ error: listErr.message }, 500);
+  if (listErr) {
+    console.error("Failed to list ICS connections:", listErr.message);
+    return json({ error: "Failed to load calendar feeds." }, 500);
+  }
 
   let totalEvents = 0;
   for (const conn of conns ?? []) {
-    if (!isSafeHttpsCalendarUrl(conn.external_calendar_id)) continue;
-    const res = await fetch(conn.external_calendar_id, {
-      headers: { "User-Agent": "SlateCalendarSync/1.0" },
-    });
-    if (!res.ok) continue;
-    const text = await res.text();
+    const fetched = await safeFetchIcs(conn.external_calendar_id);
+    if (!fetched.ok) continue;
+    const text = fetched.text;
     if (!text.includes("BEGIN:VCALENDAR")) continue;
     const events = parseIcsEvents(text);
     if (events.length > 0) {

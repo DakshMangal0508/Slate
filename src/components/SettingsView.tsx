@@ -36,7 +36,7 @@ import {
   SquashToggle,
   VelocityTiltCard,
 } from './MicroInteractions';
-import { SHADER_OPTIONS, ShaderBackdrop } from './ShaderBackdrop';
+import { SHADER_OPTIONS } from './ShaderBackdrop';
 import { SpotlightCard } from './SpotlightCard';
 
 interface SettingsViewProps {
@@ -249,8 +249,8 @@ export function SettingsView({
   const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault();
     setAcctNotice(null);
-    if (newPassword.length < 6) {
-      setAcctNotice({ kind: 'err', text: 'New password must be at least 6 characters.' });
+    if (newPassword.length < 8) {
+      setAcctNotice({ kind: 'err', text: 'New password must be at least 8 characters.' });
       return;
     }
     if (newPassword !== confirmPassword) {
@@ -638,12 +638,12 @@ export function SettingsView({
                       : 'border-border/80 bg-bg/60 hover:border-accent/45'
                   }`}
                 >
-                  <div className="relative mb-2.5 h-20 overflow-hidden rounded-xl border border-black/10">
-                    <ShaderBackdrop
-                      variant="static-mesh"
-                      colors={theme.horizonColors}
-                      className="absolute inset-0 h-full w-full"
-                    />
+                  <div
+                    className="relative mb-2.5 h-20 overflow-hidden rounded-xl border border-black/10"
+                    style={{
+                      background: `radial-gradient(circle at 20% 25%, ${theme.horizonColors[2]}dd 0%, transparent 58%), radial-gradient(circle at 82% 30%, ${theme.horizonColors[3]}bb 0%, transparent 56%), radial-gradient(circle at 50% 95%, ${theme.horizonColors[1]}ee 0%, ${theme.horizonColors[0]} 100%)`,
+                    }}
+                  >
                     <div className="relative z-10 flex h-full items-end justify-between p-2.5">
                       <span
                         className="rounded-full border border-black/10 px-2 py-0.5 font-mono text-[9px] font-semibold backdrop-blur-md"
@@ -701,14 +701,23 @@ export function SettingsView({
                     : 'border-border/80 bg-bg/60 hover:border-accent/45'
                 }`}
               >
-                <div className="relative mb-2 h-14 overflow-hidden rounded-xl border border-white/10">
-                  <ShaderBackdrop
-                    variant={opt.id}
-                    colors={currentTheme.shaderColors}
-                    speed={0.2}
-                    className="absolute inset-0 h-full w-full"
-                  />
-                </div>
+                <div
+                  className="relative mb-2 h-14 overflow-hidden rounded-xl border border-white/10"
+                  style={{
+                    background:
+                      opt.id === 'god-rays'
+                        ? `conic-gradient(from 210deg at 25% 15%, ${currentTheme.shaderColors[0]}, ${currentTheme.shaderColors[2]}, ${currentTheme.shaderColors[3]}, ${currentTheme.shaderColors[1]}, ${currentTheme.shaderColors[0]})`
+                        : opt.id === 'smoke-ring'
+                        ? `radial-gradient(circle at 50% 50%, ${currentTheme.shaderColors[0]} 28%, ${currentTheme.shaderColors[2]}cc 48%, ${currentTheme.shaderColors[3]}88 64%, ${currentTheme.shaderColors[0]} 82%)`
+                        : opt.id === 'swirl'
+                        ? `conic-gradient(from 40deg at 50% 50%, ${currentTheme.shaderColors[0]}, ${currentTheme.shaderColors[1]}, ${currentTheme.shaderColors[2]}, ${currentTheme.shaderColors[3]}, ${currentTheme.shaderColors[0]})`
+                        : opt.id === 'warp'
+                        ? `linear-gradient(125deg, ${currentTheme.shaderColors[0]} 0%, ${currentTheme.shaderColors[2]}cc 32%, ${currentTheme.shaderColors[1]} 62%, ${currentTheme.shaderColors[3]}dd 100%)`
+                        : opt.id === 'grain'
+                        ? `radial-gradient(circle at 15% 20%, ${currentTheme.shaderColors[2]}cc 0%, transparent 55%), radial-gradient(circle at 85% 80%, ${currentTheme.shaderColors[3]}aa 0%, transparent 55%), ${currentTheme.shaderColors[0]}`
+                        : `radial-gradient(circle at 22% 28%, ${currentTheme.shaderColors[2]}dd 0%, transparent 56%), radial-gradient(circle at 78% 72%, ${currentTheme.shaderColors[3]}cc 0%, transparent 54%), linear-gradient(135deg, ${currentTheme.shaderColors[0]}, ${currentTheme.shaderColors[1]})`,
+                  }}
+                />
                 <div className="flex items-center justify-between px-1">
                   <span className="truncate text-[11px] font-semibold text-text">{opt.name}</span>
                   {active && <Check className="h-3 w-3 shrink-0 text-accent" />}

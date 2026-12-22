@@ -11,7 +11,7 @@ import {
   Waves,
   X,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   setAmbientNoise,
   setAmbientVolume,
@@ -77,34 +77,53 @@ export function FocusTimerOverlay({
   const [ambient, setAmbient] = useState<AmbientMode>('off');
   const [ambientVol, setAmbientVol] = useState(0.35);
 
+  const onCompleteRef = useRef(onCompleteSession);
+  useEffect(() => {
+    onCompleteRef.current = onCompleteSession;
+  }, [onCompleteSession]);
+  const endAtRef = useRef<number | null>(null);
+  const completedRef = useRef(false);
+
   // Reset when a new session opens
   useEffect(() => {
     if (open) {
       setDurationMin(initialMinutes);
       setSecondsLeft(initialMinutes * 60);
+      endAtRef.current = Date.now() + initialMinutes * 60 * 1000;
+      completedRef.current = false;
       setRunning(true);
     } else {
       setRunning(false);
+      endAtRef.current = null;
       setAmbient('off');
       stopAmbientNoise();
     }
   }, [open, initialMinutes, title, blockId]);
 
-  // Countdown tick
+  // Drift-free countdown tick derived from wall-clock target end timestamp
   useEffect(() => {
-    if (!open || !running) return;
-    const id = window.setInterval(() => {
-      setSecondsLeft((prev) => {
-        if (prev <= 1) {
-          setRunning(false);
-          onCompleteSession(blockId);
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
+    if (!open || !running) {
+      endAtRef.current = null;
+      return;
+    }
+    if (!endAtRef.current) {
+      endAtRef.current = Date.now() + secondsLeft * 1000;
+    }
+    const tick = () => {
+      if (!endAtRef.current) return;
+      const remaining = Math.max(0, Math.ceil((endAtRef.current - Date.now()) / 1000));
+      setSecondsLeft(remaining);
+      if (remaining === 0 && !completedRef.current) {
+        completedRef.current = true;
+        endAtRef.current = null;
+        setRunning(false);
+        onCompleteRef.current(blockId);
+      }
+    };
+    const id = window.setInterval(tick, 500);
     return () => window.clearInterval(id);
-  }, [open, running, blockId, onCompleteSession]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, running, blockId]);
 
   // Ambient Web Audio control
   useEffect(() => {

@@ -20,7 +20,8 @@ function parseDate(raw: string): { dt: Date; isAllDay: boolean } | null {
     const y = Number(clean.slice(0, 4));
     const m = Number(clean.slice(4, 6));
     const d = Number(clean.slice(6, 8));
-    return { dt: new Date(y, m - 1, d, 0, 0, 0), isAllDay: true };
+    const dt = new Date(y, m - 1, d, 0, 0, 0);
+    return Number.isNaN(dt.getTime()) ? null : { dt, isAllDay: true };
   }
   const match = clean.match(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})(Z?)$/);
   if (!match) return null;
@@ -28,7 +29,7 @@ function parseDate(raw: string): { dt: Date; isAllDay: boolean } | null {
   const dt = z
     ? new Date(`${y}-${m}-${d}T${hh}:${mm}:${ss}Z`)
     : new Date(Number(y), Number(m) - 1, Number(d), Number(hh), Number(mm), Number(ss));
-  return { dt, isAllDay: false };
+  return Number.isNaN(dt.getTime()) ? null : { dt, isAllDay: false };
 }
 
 /**
@@ -82,7 +83,7 @@ export function parseLocalIcsFile(
       : Math.max(15, Math.round((endDt.getTime() - start.dt.getTime()) / 60_000));
 
     events.push({
-      id: uid || createId(),
+      id: uid ? `${connectionId}:${uid}` : `${connectionId}:${createId()}`,
       connectionId,
       title,
       localDate,

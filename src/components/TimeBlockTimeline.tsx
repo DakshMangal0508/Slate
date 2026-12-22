@@ -124,22 +124,39 @@ export function TimeBlockTimeline({
     }
   };
 
+  const resizeCleanupRef = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    return () => {
+      resizeCleanupRef.current?.();
+      resizeCleanupRef.current = null;
+    };
+  }, []);
+
   const startResize = (e: React.PointerEvent, block: TimeBlock) => {
     e.stopPropagation();
     e.preventDefault();
+    resizeCleanupRef.current?.();
     const startY = e.clientY;
     const initialDuration = block.durationMin;
+    let lastCommitted = initialDuration;
 
     const onMove = (moveEvent: PointerEvent) => {
       const deltaPx = moveEvent.clientY - startY;
       const nextDuration = Math.max(30, Math.min(360, snap(initialDuration + deltaPx)));
-      onUpdateBlock(block.id, { durationMin: nextDuration });
+      if (nextDuration !== lastCommitted) {
+        lastCommitted = nextDuration;
+        onUpdateBlock(block.id, { durationMin: nextDuration });
+      }
     };
 
-    const onUp = () => {
+    const cleanup = () => {
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
+      resizeCleanupRef.current = null;
     };
+
+    const onUp = () => cleanup();
+    resizeCleanupRef.current = cleanup;
 
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);

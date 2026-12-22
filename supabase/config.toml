@@ -1,0 +1,16 @@
+project_id = "bayxgwqrintjcgjstbvz"
+
+[functions.sync-calendar]
+verify_jwt = true
+
+[functions.apple-calendar-sync]
+verify_jwt = true
+
+[functions.delete-account]
+verify_jwt = true
+
+[functions.google-calendar-oauth]
+verify_jwt = false
+
+[functions.outlook-calendar-oauth]
+verify_jwt = false

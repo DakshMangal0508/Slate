@@ -14,7 +14,13 @@ import { TopNavBar } from './components/TopNavBar';
 import { createId, getLogicalDate } from './lib/date';
 import { parseLocalIcsFile } from './lib/ics';
 import { playSound } from './lib/sounds';
-import { buildEmptyState, buildSeedState, loadState, saveState } from './lib/storage';
+import {
+  buildEmptyState,
+  buildSeedState,
+  clearStoredState,
+  loadState,
+  saveState,
+} from './lib/storage';
 import { computeAllStreaks, getDayPillarStatus } from './lib/streaks';
 import { getSupabaseClient, isSupabaseConfigured } from './lib/supabase';
 import {
@@ -109,14 +115,18 @@ function enqueue(
 
 export function App() {
   const [state, setState] = useState<PlannerState>(() => loadState());
-  const logicalToday = getLogicalDate(new Date(), state.profile.dayStartHour);
+  const [nowClock, setNowClock] = useState(() => new Date());
+  const logicalToday = useMemo(
+    () => getLogicalDate(nowClock, state.profile.dayStartHour),
+    [nowClock, state.profile.dayStartHour]
+  );
   const [selectedDate, setSelectedDate] = useState(logicalToday);
   const [activeView, setActiveView] = useState<NavView>('today');
   const [closeDayOpen, setCloseDayOpen] = useState(false);
   const [sundayResetOpen, setSundayResetOpen] = useState(false);
   const [quickCaptureOpen, setQuickCaptureOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
-  const [showAuthScreen, setShowAuthScreen] = useState(() => !loadState().authUser);
+  const [showAuthScreen, setShowAuthScreen] = useState(() => !state.authUser);
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [legalPage, setLegalPage] = useState<'privacy' | 'terms' | 'contact' | null>(() =>
     parseLegalPath(window.location.pathname)
@@ -131,7 +141,36 @@ export function App() {
   const [toast, setToast] = useState<{ id: number; msg: string; undo?: () => void } | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const applyingRemoteRef = useRef(false);
+  const applyingRemoteTimerRef = useRef<number | null>(null);
   const hasHydratedRemoteRef = useRef(false);
+  const stateRef = useRef(state);
+  const pendingExternalDeleteTimersRef = useRef<Map<string, number>>(new Map());
+
+  const scheduleApplyingRemoteClear = () => {
+    if (applyingRemoteTimerRef.current) window.clearTimeout(applyingRemoteTimerRef.current);
+    applyingRemoteTimerRef.current = window.setTimeout(() => {
+      applyingRemoteRef.current = false;
+      applyingRemoteTimerRef.current = null;
+    }, 200);
+  };
+
+  useEffect(() => {
+    stateRef.current = state;
+  }, [state]);
+
+  useEffect(() => {
+    const refreshClock = () => setNowClock(new Date());
+    const id = window.setInterval(refreshClock, 60_000);
+    document.addEventListener('visibilitychange', refreshClock);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', refreshClock);
+      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+      if (applyingRemoteTimerRef.current) window.clearTimeout(applyingRemoteTimerRef.current);
+      pendingExternalDeleteTimersRef.current.forEach((t) => window.clearTimeout(t));
+      pendingExternalDeleteTimersRef.current.clear();
+    };
+  }, []);
   const [platformInfo, setPlatformInfo] = useState<PlatformInfo>({
     os: 'web',
     arch: 'browser',
@@ -169,7 +208,10 @@ export function App() {
   }, [state.profile.glassOpacity]);
 
   useEffect(() => {
-    saveState(state);
+    const timer = window.setTimeout(() => {
+      saveState(state);
+    }, 300);
+    return () => window.clearTimeout(timer);
   }, [state]);
 
   useEffect(() => {
@@ -248,28 +290,30 @@ export function App() {
       const base = buildEmptyState(fallbackUser);
       const remote = await pullAllRemoteState(sessionUser.id, base);
       if (!active) return;
+      if (!remote) {
+        showToast('Could not refresh cloud data — showing local copy');
+        return;
+      }
       applyingRemoteRef.current = true;
       hasHydratedRemoteRef.current = true;
-      const displayName = remote?.profile?.displayName || fallbackUser.displayName;
+      const displayName = remote.profile?.displayName || fallbackUser.displayName;
       setState({
         ...base,
-        ...(remote ?? {}),
+        ...remote,
         authUser: { ...fallbackUser, displayName },
         profile: {
           ...base.profile,
-          ...(remote?.profile ?? {}),
+          ...(remote.profile ?? {}),
           id: sessionUser.id,
           displayName,
         },
         outbox: [],
       });
       setShowAuthScreen(false);
-      if (remote?.profile && remote.profile.hasCompletedOnboarding === false) {
+      if (remote.profile && remote.profile.hasCompletedOnboarding === false) {
         setShowOnboarding(true);
       }
-      window.setTimeout(() => {
-        applyingRemoteRef.current = false;
-      }, 150);
+      scheduleApplyingRemoteClear();
     }).catch(() => {});
     const { data: authSub } = client.auth.onAuthStateChange((event) => {
       if (event === 'PASSWORD_RECOVERY') {
@@ -292,7 +336,7 @@ export function App() {
     const unsubscribe = subscribeToUserChanges(userId, () => {
       if (pullTimer) window.clearTimeout(pullTimer);
       pullTimer = window.setTimeout(async () => {
-        const remote = await pullAllRemoteState(userId, state);
+        const remote = await pullAllRemoteState(userId, stateRef.current);
         if (!remote) return;
         applyingRemoteRef.current = true;
         setState((prev) => ({
@@ -301,9 +345,7 @@ export function App() {
           authUser: prev.authUser,
           outbox: [],
         }));
-        window.setTimeout(() => {
-          applyingRemoteRef.current = false;
-        }, 150);
+        scheduleApplyingRemoteClear();
       }, 500);
     });
     return () => {
@@ -338,16 +380,18 @@ export function App() {
     };
 
     const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
-        e.preventDefault();
-        setQuickCaptureOpen((open) => !open);
-        return;
-      }
       if (e.key === 'Escape') {
         setQuickCaptureOpen(false);
         setCloseDayOpen(false);
         setSundayResetOpen(false);
         setShortcutsOpen(false);
+        return;
+      }
+      if (showAuthScreen || showOnboarding || legalPage) return;
+
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setQuickCaptureOpen((open) => !open);
         return;
       }
 
@@ -362,7 +406,6 @@ export function App() {
       ) {
         return;
       }
-      if (showAuthScreen || showOnboarding) return;
 
       if (e.key === '?') {
         e.preventDefault();
@@ -386,18 +429,40 @@ export function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [logicalToday, showAuthScreen, showOnboarding]);
+  }, [logicalToday, showAuthScreen, showOnboarding, legalPage]);
 
   const streaks = useMemo(
     () => computeAllStreaks(state, logicalToday),
-    [state, logicalToday]
+    // Only recalculate when streak-relevant slices change, ignoring theme/shader/UI edits.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [
+      state.tasks,
+      state.waterLogs,
+      state.habits,
+      state.habitLogs,
+      state.journals,
+      state.timeBlocks,
+      state.profile.waterGoalMl,
+      state.profile.streakFreezeBalance,
+      logicalToday,
+    ]
   );
   const dayClosedStreak = streaks.find((s) => s.key === 'day_closed');
   const hydrationStreak = streaks.find((s) => s.key === 'hydration')?.current ?? 0;
 
   const pillars = useMemo(
     () => getDayPillarStatus(state, selectedDate),
-    [state, selectedDate]
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [
+      state.tasks,
+      state.waterLogs,
+      state.habits,
+      state.habitLogs,
+      state.journals,
+      state.timeBlocks,
+      state.profile.waterGoalMl,
+      selectedDate,
+    ]
   );
 
   const snd = (kind: Parameters<typeof playSound>[0]) =>
@@ -478,24 +543,22 @@ export function App() {
 
   const toggleTopThree = (id: string) => {
     const now = new Date().toISOString();
+    const target = state.tasks.find((t) => t.id === id);
+    if (!target) return;
+    const count = state.tasks.filter(
+      (t) => !t.deletedAt && t.scheduledDate === target.scheduledDate && t.isTopThree
+    ).length;
+    if (!target.isTopThree && count >= 3) {
+      showToast('Top 3 is full (max 3 tasks)');
+      return;
+    }
     snd('tick');
-    setState((prev) => {
-      const target = prev.tasks.find((t) => t.id === id);
-      if (!target) return prev;
-      const count = prev.tasks.filter(
-        (t) => !t.deletedAt && t.scheduledDate === target.scheduledDate && t.isTopThree
-      ).length;
-      if (!target.isTopThree && count >= 3) {
-        showToast('Top 3 is full (max 3 tasks)');
-        return prev;
-      }
-      return {
-        ...prev,
-        tasks: prev.tasks.map((t) =>
-          t.id === id ? { ...t, isTopThree: !t.isTopThree, updatedAt: now } : t
-        ),
-      };
-    });
+    setState((prev) => ({
+      ...prev,
+      tasks: prev.tasks.map((t) =>
+        t.id === id ? { ...t, isTopThree: !t.isTopThree, updatedAt: now } : t
+      ),
+    }));
   };
 
   const deleteTask = (id: string) => {
@@ -662,13 +725,21 @@ export function App() {
   const deleteBlock = (id: string) => {
     const now = new Date().toISOString();
     const target = state.timeBlocks.find((b) => b.id === id);
+    const prevTimer = pendingExternalDeleteTimersRef.current.get(id);
+    if (prevTimer) window.clearTimeout(prevTimer);
+
+    // Delay external calendar deletion until after the Undo window so Undo stays consistent.
     if (target?.externalEventId && state.authUser?.mode === 'supabase') {
       const conn = state.calendarConnections.find((c) => c.id === target.externalConnectionId);
-      if (conn?.provider === 'outlook') {
-        invokeOutlookCalendarOAuth({ action: 'push-block', blockId: id, deleteExternal: true }).catch(() => {});
-      } else {
-        invokeGoogleCalendarOAuth({ action: 'push-block', blockId: id, deleteExternal: true }).catch(() => {});
-      }
+      const timer = window.setTimeout(() => {
+        pendingExternalDeleteTimersRef.current.delete(id);
+        if (conn?.provider === 'outlook') {
+          invokeOutlookCalendarOAuth({ action: 'push-block', blockId: id, deleteExternal: true }).catch(() => {});
+        } else {
+          invokeGoogleCalendarOAuth({ action: 'push-block', blockId: id, deleteExternal: true }).catch(() => {});
+        }
+      }, 4800);
+      pendingExternalDeleteTimersRef.current.set(id, timer);
     }
     setState((prev) => ({
       ...prev,
@@ -677,6 +748,11 @@ export function App() {
     showToast(
       target ? `Removed "${target.title.slice(0, 28)}"` : 'Time block removed',
       () => {
+        const pending = pendingExternalDeleteTimersRef.current.get(id);
+        if (pending) {
+          window.clearTimeout(pending);
+          pendingExternalDeleteTimersRef.current.delete(id);
+        }
         setState((prev) => ({
           ...prev,
           timeBlocks: prev.timeBlocks.map((b) =>
@@ -1265,27 +1341,37 @@ export function App() {
         }, 150);
         return;
       }
-      const remote = await pullAllRemoteState(user.id, base);
-      const mergedName = remote?.profile?.displayName || user.displayName;
+      let remote: Partial<PlannerState> | null = null;
+      try {
+        remote = await pullAllRemoteState(user.id, base);
+      } catch {
+        remote = null;
+      }
+      if (!remote) {
+        showToast('Signed in — cloud sync will retry shortly');
+        hasHydratedRemoteRef.current = true;
+        setState(base);
+        setShowAuthScreen(false);
+        return;
+      }
+      const mergedName = remote.profile?.displayName || user.displayName;
       applyingRemoteRef.current = true;
       hasHydratedRemoteRef.current = true;
       setState({
         ...base,
-        ...(remote ?? {}),
+        ...remote,
         authUser: { ...user, displayName: mergedName },
         profile: {
           ...base.profile,
-          ...(remote?.profile ?? {}),
+          ...(remote.profile ?? {}),
           id: user.id,
           displayName: mergedName,
         },
         outbox: [],
       });
       setShowAuthScreen(false);
-      window.setTimeout(() => {
-        applyingRemoteRef.current = false;
-      }, 150);
-      if (remote?.profile && !remote.profile.hasCompletedOnboarding) {
+      scheduleApplyingRemoteClear();
+      if (remote.profile && !remote.profile.hasCompletedOnboarding) {
         setShowOnboarding(true);
       } else {
         showToast(`Welcome back, ${mergedName}`);
@@ -1294,6 +1380,7 @@ export function App() {
     }
 
     // Local account mode
+    const needsOnboarding = isNewAccount || !stateRef.current.profile.hasCompletedOnboarding;
     setState((prev) => {
       const base = isNewAccount ? buildEmptyState(user) : prev;
       return {
@@ -1303,7 +1390,7 @@ export function App() {
       };
     });
     setShowAuthScreen(false);
-    if (isNewAccount || !state.profile.hasCompletedOnboarding) {
+    if (needsOnboarding) {
       setShowOnboarding(true);
     } else {
       showToast(`Welcome back, ${user.displayName}`);
@@ -1316,7 +1403,16 @@ export function App() {
       await client.auth.signOut().catch(() => {});
     }
     snd('switch');
-    setState((prev) => ({ ...prev, authUser: null }));
+    hasHydratedRemoteRef.current = false;
+    applyingRemoteRef.current = false;
+    if (applyingRemoteTimerRef.current) {
+      window.clearTimeout(applyingRemoteTimerRef.current);
+      applyingRemoteTimerRef.current = null;
+    }
+    pendingExternalDeleteTimersRef.current.forEach((t) => window.clearTimeout(t));
+    pendingExternalDeleteTimersRef.current.clear();
+    clearStoredState();
+    setState(buildSeedState());
     setShowOnboarding(false);
     setShowAuthScreen(true);
   };
@@ -1689,36 +1785,49 @@ export function App() {
 
   const handleSyncCalendars = async () => {
     if (state.authUser?.mode !== 'supabase') return;
-    const [icsRes, gRes, oRes, aRes] = await Promise.allSettled([
+    const results = await Promise.allSettled([
       invokeCalendarSync({ action: 'sync' }),
       invokeGoogleCalendarOAuth({ action: 'sync' }),
       invokeOutlookCalendarOAuth({ action: 'sync' }),
       invokeAppleCalendarSync({ action: 'sync' }),
     ]);
-    const total =
-      (icsRes.status === 'fulfilled' ? icsRes.value.syncedCount ?? 0 : 0) +
-      (gRes.status === 'fulfilled' ? gRes.value.syncedCount ?? 0 : 0) +
-      (oRes.status === 'fulfilled' ? oRes.value.syncedCount ?? 0 : 0) +
-      (aRes.status === 'fulfilled' ? aRes.value.syncedCount ?? 0 : 0);
+    let total = 0;
+    let failures = 0;
+    for (const r of results) {
+      if (r.status === 'fulfilled' && r.value?.ok) {
+        total += r.value.syncedCount ?? 0;
+      } else if (r.status === 'rejected') {
+        failures += 1;
+      }
+    }
     const cal = await pullCalendarData(state.authUser.id);
     setState((prev) => ({
       ...prev,
       calendarConnections: cal.connections,
       externalEvents: cal.events,
     }));
-    showToast(`Refreshed ${total} calendar events`);
+    showToast(
+      failures > 0
+        ? `Refreshed ${total} events (${failures} provider error)`
+        : `Refreshed ${total} calendar events`
+    );
   };
 
   const handleDisconnectCalendar = async (connectionId: string, provider: string) => {
     if (state.authUser?.mode === 'supabase' && !connectionId.startsWith('local-')) {
-      if (provider === 'google') {
-        await invokeGoogleCalendarOAuth({ action: 'disconnect', connectionId });
-      } else if (provider === 'outlook') {
-        await invokeOutlookCalendarOAuth({ action: 'disconnect', connectionId });
-      } else if (provider === 'apple') {
-        await invokeAppleCalendarSync({ action: 'disconnect', connectionId });
-      } else {
-        await invokeCalendarSync({ action: 'disconnect', connectionId });
+      try {
+        if (provider === 'google') {
+          await invokeGoogleCalendarOAuth({ action: 'disconnect', connectionId });
+        } else if (provider === 'outlook') {
+          await invokeOutlookCalendarOAuth({ action: 'disconnect', connectionId });
+        } else if (provider === 'apple') {
+          await invokeAppleCalendarSync({ action: 'disconnect', connectionId });
+        } else {
+          await invokeCalendarSync({ action: 'disconnect', connectionId });
+        }
+      } catch {
+        showToast('Could not disconnect calendar — please try again');
+        return;
       }
     }
     setState((prev) => ({
@@ -1815,8 +1924,45 @@ export function App() {
     />
   ) : null;
 
+  const toastNode = (
+    <div className="pointer-events-none fixed bottom-5 left-1/2 z-50 -translate-x-1/2">
+      <AnimatePresence>
+        {toast && (
+          <motion.div
+            key={toast.id}
+            initial={{ opacity: 0, y: 18, scale: 0.94 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 12, scale: 0.95 }}
+            transition={{ type: 'spring', stiffness: 450, damping: 30 }}
+            className="pointer-events-auto flex items-center gap-3 rounded-full border border-accent/40 bg-surface/95 px-4 py-2 text-xs font-semibold text-text shadow-lg backdrop-blur-xl"
+          >
+            <span>{toast.msg}</span>
+            {toast.undo && (
+              <button
+                type="button"
+                onClick={() => {
+                  toast.undo?.();
+                  if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+                  setToast(null);
+                }}
+                className="rounded-full bg-accent px-2.5 py-0.5 text-[11px] font-bold text-accent-fg transition hover:brightness-110 active:scale-95"
+              >
+                Undo
+              </button>
+            )}
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+
   if (mainContent) {
-    return mainContent;
+    return (
+      <>
+        {mainContent}
+        {toastNode}
+      </>
+    );
   }
 
   return (
@@ -2149,35 +2295,7 @@ export function App() {
       />
 
       {/* Floating spring toast notification with optional Undo action */}
-      <div className="pointer-events-none fixed bottom-5 left-1/2 z-50 -translate-x-1/2">
-        <AnimatePresence>
-          {toast && (
-            <motion.div
-              key={toast.id}
-              initial={{ opacity: 0, y: 18, scale: 0.94 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: 12, scale: 0.95 }}
-              transition={{ type: 'spring', stiffness: 450, damping: 30 }}
-              className="pointer-events-auto flex items-center gap-3 rounded-full border border-accent/40 bg-surface/95 px-4 py-2 text-xs font-semibold text-text shadow-lg backdrop-blur-xl"
-            >
-              <span>{toast.msg}</span>
-              {toast.undo && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    toast.undo?.();
-                    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
-                    setToast(null);
-                  }}
-                  className="rounded-full bg-accent px-2.5 py-0.5 text-[11px] font-bold text-accent-fg transition hover:brightness-110 active:scale-95"
-                >
-                  Undo
-                </button>
-              )}
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </div>
+      {toastNode}
     </div>
   );
 }

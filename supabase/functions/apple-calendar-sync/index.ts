@@ -1,21 +1,84 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
-const CORS_HEADERS = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-};
+const DEFAULT_ALLOWED_ORIGINS = [
+  "https://slate-rho-teal.vercel.app",
+  "http://localhost:1420",
+  "http://127.0.0.1:1420",
+  "http://tauri.localhost",
+  "tauri://localhost",
+];
 
-function json(data: unknown, status = 200) {
-  return new Response(JSON.stringify(data), {
-    status,
-    headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
-  });
+function getCorsHeaders(req: Request) {
+  const extra = (Deno.env.get("ALLOWED_ORIGINS") ?? "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const allowed = new Set([...DEFAULT_ALLOWED_ORIGINS, ...extra]);
+  const origin = req.headers.get("Origin") ?? "";
+  return {
+    "Access-Control-Allow-Origin": allowed.has(origin) ? origin : DEFAULT_ALLOWED_ORIGINS[0],
+    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Vary": "Origin",
+  };
+}
+
+function makeJson(req: Request) {
+  const headers = getCorsHeaders(req);
+  return (data: unknown, status = 200) =>
+    new Response(JSON.stringify(data), {
+      status,
+      headers: { ...headers, "Content-Type": "application/json" },
+    });
 }
 
 function basicAuth(user: string, pass: string): string {
-  return `Basic ${btoa(`${user}:${pass}`)}`;
+  const bytes = new TextEncoder().encode(`${user}:${pass}`);
+  let binary = "";
+  for (const b of bytes) binary += String.fromCharCode(b);
+  return `Basic ${btoa(binary)}`;
+}
+
+const MAX_XML_BYTES = 5 * 1024 * 1024;
+
+function isAllowedIcloudCaldavUrl(raw: string): boolean {
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol !== "https:") return false;
+    if (parsed.port && parsed.port !== "443") return false;
+    if (parsed.username || parsed.password) return false;
+    const host = parsed.hostname.toLowerCase();
+    return host === "caldav.icloud.com" || /^p\d+-caldav\.icloud\.com$/.test(host);
+  } catch {
+    return false;
+  }
+}
+
+async function readTextCapped(res: Response, maxBytes = MAX_XML_BYTES): Promise<string | null> {
+  const contentLen = Number(res.headers.get("content-length") ?? "0");
+  if (Number.isFinite(contentLen) && contentLen > maxBytes) return null;
+  if (!res.body) return await res.text();
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > maxBytes) {
+      await reader.cancel().catch(() => {});
+      return null;
+    }
+    chunks.push(value);
+  }
+  const merged = new Uint8Array(total);
+  let offset = 0;
+  for (const c of chunks) {
+    merged.set(c, offset);
+    offset += c.byteLength;
+  }
+  return new TextDecoder().decode(merged);
 }
 
 function unfoldIcs(text: string): string {
@@ -38,7 +101,9 @@ function parseIcsDate(raw: string): { iso: string; localDate: string; isAllDay: 
   if (!match) return null;
   const [, y, m, d, hh, mm, ss, z] = match;
   const iso = `${y}-${m}-${d}T${hh}:${mm}:${ss}${z || "Z"}`;
-  return { iso: new Date(iso).toISOString(), localDate: `${y}-${m}-${d}`, isAllDay: false };
+  const dt = new Date(iso);
+  if (Number.isNaN(dt.getTime())) return null;
+  return { iso: dt.toISOString(), localDate: `${y}-${m}-${d}`, isAllDay: false };
 }
 
 function extractEventsFromCalDavXml(xml: string) {
@@ -93,41 +158,72 @@ function extractEventsFromCalDavXml(xml: string) {
   return events.slice(0, 300);
 }
 
+async function fetchIcloudSafe(url: string, init: RequestInit): Promise<Response | null> {
+  if (!isAllowedIcloudCaldavUrl(url)) return null;
+  let current = url;
+  for (let hop = 0; hop < 3; hop++) {
+    const res = await fetch(current, {
+      ...init,
+      redirect: "manual",
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (res.status >= 300 && res.status < 400) {
+      const loc = res.headers.get("location");
+      if (!loc) return null;
+      const next = new URL(loc, current).toString();
+      if (!isAllowedIcloudCaldavUrl(next)) return null;
+      current = next;
+      continue;
+    }
+    return res;
+  }
+  return null;
+}
+
 async function discoverIcloudCalendarHome(auth: string): Promise<string | null> {
   const principalXml = `<?xml version="1.0" encoding="utf-8" ?>
 <D:propfind xmlns:D="DAV:"><D:prop><D:current-user-principal/></D:prop></D:propfind>`;
 
-  const pRes = await fetch("https://caldav.icloud.com/", {
+  const pRes = await fetchIcloudSafe("https://caldav.icloud.com/", {
     method: "PROPFIND",
     headers: { Authorization: auth, Depth: "0", "Content-Type": "application/xml" },
     body: principalXml,
   });
-  if (!pRes.ok) return null;
-  const pText = await pRes.text();
+  if (!pRes?.ok) return null;
+  const pText = await readTextCapped(pRes);
+  if (!pText) return null;
   const pMatch = pText.match(/current-user-principal[^>]*>[\s\S]*?<[^>]*href[^>]*>([^<]+)</i);
   if (!pMatch) return null;
-  const principalUrl = pMatch[1].startsWith("http")
-    ? pMatch[1]
-    : `https://caldav.icloud.com${pMatch[1]}`;
+  const rawPrincipal = pMatch[1].trim();
+  const principalUrl = rawPrincipal.startsWith("http")
+    ? rawPrincipal
+    : `https://caldav.icloud.com${rawPrincipal.startsWith("/") ? "" : "/"}${rawPrincipal}`;
+  if (!isAllowedIcloudCaldavUrl(principalUrl)) return null;
 
   const homeXml = `<?xml version="1.0" encoding="utf-8" ?>
 <D:propfind xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav">
   <D:prop><C:calendar-home-set/></D:prop>
 </D:propfind>`;
 
-  const hRes = await fetch(principalUrl, {
+  const hRes = await fetchIcloudSafe(principalUrl, {
     method: "PROPFIND",
     headers: { Authorization: auth, Depth: "0", "Content-Type": "application/xml" },
     body: homeXml,
   });
-  if (!hRes.ok) return null;
-  const hText = await hRes.text();
+  if (!hRes?.ok) return null;
+  const hText = await readTextCapped(hRes);
+  if (!hText) return null;
   const hMatch = hText.match(/calendar-home-set[^>]*>[\s\S]*?<[^>]*href[^>]*>([^<]+)</i);
   if (!hMatch) return null;
-  return hMatch[1].startsWith("http") ? hMatch[1] : `https://caldav.icloud.com${hMatch[1]}`;
+  const rawHome = hMatch[1].trim();
+  const homeUrl = rawHome.startsWith("http")
+    ? rawHome
+    : new URL(rawHome, principalUrl).toString();
+  return isAllowedIcloudCaldavUrl(homeUrl) ? homeUrl : null;
 }
 
 async function fetchIcloudEvents(calendarUrl: string, auth: string) {
+  if (!isAllowedIcloudCaldavUrl(calendarUrl)) return [];
   const min = new Date(Date.now() - 30 * 86400_000).toISOString().replace(/[-:]/g, "").slice(0, 15) + "Z";
   const max = new Date(Date.now() + 120 * 86400_000).toISOString().replace(/[-:]/g, "").slice(0, 15) + "Z";
 
@@ -143,17 +239,21 @@ async function fetchIcloudEvents(calendarUrl: string, auth: string) {
   </C:filter>
 </C:calendar-query>`;
 
-  const res = await fetch(calendarUrl, {
+  const res = await fetchIcloudSafe(calendarUrl, {
     method: "REPORT",
     headers: { Authorization: auth, Depth: "1", "Content-Type": "application/xml" },
     body: reportXml,
   });
-  if (!res.ok) return [];
-  return extractEventsFromCalDavXml(await res.text());
+  if (!res?.ok) return [];
+  const text = await readTextCapped(res);
+  if (!text) return [];
+  return extractEventsFromCalDavXml(text);
 }
 
 Deno.serve(async (req: Request) => {
-  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS_HEADERS });
+  const corsHeaders = getCorsHeaders(req);
+  const json = makeJson(req);
+  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
 
   const authHeader = req.headers.get("Authorization");
@@ -215,7 +315,10 @@ Deno.serve(async (req: Request) => {
       .select("id")
       .single();
 
-    if (connErr || !conn) return json({ error: connErr?.message ?? "Failed to save Apple Calendar" }, 500);
+    if (connErr || !conn) {
+      console.error("Failed to save Apple Calendar:", connErr?.message);
+      return json({ error: "Failed to save Apple Calendar." }, 500);
+    }
 
     await admin.from("calendar_tokens").upsert({
       connection_id: conn.id,
