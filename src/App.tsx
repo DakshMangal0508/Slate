@@ -3,6 +3,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { AuthScreen } from './components/AuthScreen';
 import { CloseDayModal } from './components/CloseDayModal';
 import { FocusTimerOverlay } from './components/FocusTimerOverlay';
+import { LoadingScreen } from './components/LoadingScreen';
 import { SkeletonHandoff } from './components/MicroInteractions';
 import { OnboardingFlow } from './components/OnboardingFlow';
 import { QuickCaptureModal } from './components/QuickCaptureModal';
@@ -106,6 +107,8 @@ export function App() {
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [showAuthScreen, setShowAuthScreen] = useState(() => !loadState().authUser);
   const [showOnboarding, setShowOnboarding] = useState(false);
+  const [isBooting, setIsBooting] = useState(true);
+  const [bootMessage, setBootMessage] = useState('Preparing your workspace...');
   const [focusSession, setFocusSession] = useState<{
     open: boolean;
     minimized: boolean;
@@ -184,12 +187,34 @@ export function App() {
 
   // Restore active Supabase cloud session and hydrate full remote state on mount
   useEffect(() => {
+    const startedAt = Date.now();
+    const minDisplayMs = 900;
+    const finishBoot = () => {
+      const remaining = Math.max(0, minDisplayMs - (Date.now() - startedAt));
+      window.setTimeout(() => {
+        if (active) setIsBooting(false);
+      }, remaining);
+    };
+
     const client = getSupabaseClient();
-    if (!client) return;
+    if (!client) {
+      let active = true;
+      const t = window.setTimeout(() => {
+        if (active) setIsBooting(false);
+      }, minDisplayMs);
+      return () => {
+        active = false;
+        window.clearTimeout(t);
+      };
+    }
     let active = true;
     client.auth.getSession().then(async ({ data }) => {
       const sessionUser = data.session?.user;
-      if (!active || !sessionUser) return;
+      if (!active || !sessionUser) {
+        finishBoot();
+        return;
+      }
+      setBootMessage('Syncing your day...');
       const fallbackUser: AuthUser = {
         id: sessionUser.id,
         email: sessionUser.email ?? '',
@@ -225,6 +250,9 @@ export function App() {
       window.setTimeout(() => {
         applyingRemoteRef.current = false;
       }, 150);
+      finishBoot();
+    }).catch(() => {
+      finishBoot();
     });
     const { data: authSub } = client.auth.onAuthStateChange((event) => {
       if (event === 'PASSWORD_RECOVERY') {
@@ -1703,29 +1731,41 @@ export function App() {
     showToast('Demo data reset');
   };
 
-  if (showAuthScreen) {
-    return (
-      <AuthScreen
-        theme={themeDef}
-        shaderStyle={state.profile.shaderStyle}
-        shaderSpeed={state.profile.shaderSpeed}
-        onAuthenticated={handleAuthenticated}
-        onSkipDemo={() => {
-          snd('switch');
-          setShowAuthScreen(false);
-        }}
-      />
-    );
-  }
+  const mainContent = showAuthScreen ? (
+    <AuthScreen
+      theme={themeDef}
+      shaderStyle={state.profile.shaderStyle}
+      shaderSpeed={state.profile.shaderSpeed}
+      onAuthenticated={handleAuthenticated}
+      onSkipDemo={() => {
+        snd('switch');
+        setShowAuthScreen(false);
+      }}
+    />
+  ) : showOnboarding ? (
+    <OnboardingFlow
+      profile={state.profile}
+      activeTheme={themeDef}
+      onLivePreview={updateProfile}
+      onComplete={handleOnboardingComplete}
+    />
+  ) : null;
 
-  if (showOnboarding) {
+  if (mainContent) {
     return (
-      <OnboardingFlow
-        profile={state.profile}
-        activeTheme={themeDef}
-        onLivePreview={updateProfile}
-        onComplete={handleOnboardingComplete}
-      />
+      <>
+        {mainContent}
+        <AnimatePresence>
+          {isBooting && (
+            <LoadingScreen
+              theme={themeDef}
+              shaderStyle={state.profile.shaderStyle}
+              shaderSpeed={state.profile.shaderSpeed}
+              message={bootMessage}
+            />
+          )}
+        </AnimatePresence>
+      </>
     );
   }
 
@@ -2072,6 +2112,18 @@ export function App() {
           )}
         </AnimatePresence>
       </div>
+
+      {/* Branded startup loading overlay with silky exit cross-fade */}
+      <AnimatePresence>
+        {isBooting && (
+          <LoadingScreen
+            theme={themeDef}
+            shaderStyle={state.profile.shaderStyle}
+            shaderSpeed={state.profile.shaderSpeed}
+            message={bootMessage}
+          />
+        )}
+      </AnimatePresence>
     </div>
   );
 }

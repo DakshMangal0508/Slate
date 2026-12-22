@@ -81,7 +81,7 @@ export function TopNavBar({
               'inset 0 1px 0 rgba(255,255,255,0.22), 0 8px 20px -8px rgb(var(--glow-rgb) / 0.5)',
           }}
         >
-          <SlateLogo size={22} />
+          <SlateLogo size={22} motionMode="hover" />
         </div>
         <div className="flex items-baseline gap-2">
           <span className="text-[18px] font-semibold tracking-tight text-text">

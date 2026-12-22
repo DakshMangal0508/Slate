@@ -120,7 +120,7 @@ export function OnboardingFlow({
         <div className="mb-5 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <div className="flex h-8 w-8 items-center justify-center rounded-xl border border-white/10 bg-surface/90 shadow-sm">
-              <SlateLogo size={22} />
+              <SlateLogo size={22} motionMode="entrance" />
             </div>
             <div>
               <div className="font-serif text-lg font-semibold leading-none">
