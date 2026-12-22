@@ -1,4 +1,4 @@
-import { Check, ChevronLeft, ChevronRight, Plus, Sun } from 'lucide-react';
+import { Calendar, Check, ChevronLeft, ChevronRight, Plus, Sun } from 'lucide-react';
 import { useState } from 'react';
 import { addDays, formatMinutes, formatShortDate } from '../lib/date';
 import type { PlannerState, TimeBlock } from '../types/planner';
@@ -186,6 +186,31 @@ export function WeekView({
                       </div>
                     );
                   })}
+
+                  {state.externalEvents
+                    .filter((ev) => ev.localDate === d && !ev.isAllDay)
+                    .map((ev) => {
+                      const top = ((ev.startMin - 7 * 60) / 60) * HOUR_H;
+                      const height = Math.max(22, (ev.durationMin / 60) * HOUR_H);
+                      if (top + height < 0 || top > hours.length * HOUR_H) return null;
+                      return (
+                        <div
+                          key={`ext-${ev.id}`}
+                          style={{
+                            top: Math.max(0, top),
+                            height,
+                            borderColor: `${ev.color}88`,
+                            backgroundColor: `${ev.color}1a`,
+                          }}
+                          className="pointer-events-none absolute left-1.5 right-1.5 z-[5] flex flex-col justify-center overflow-hidden rounded-lg border border-dashed px-2 py-0.5 text-[10px]"
+                        >
+                          <div className="flex items-center gap-1 truncate font-semibold text-text/85">
+                            <Calendar className="h-2.5 w-2.5 shrink-0" style={{ color: ev.color }} />
+                            <span className="truncate">{ev.title}</span>
+                          </div>
+                        </div>
+                      );
+                    })}
 
                   {blocks.map((block) => {
                     const top = ((block.startMin - 7 * 60) / 60) * HOUR_H;

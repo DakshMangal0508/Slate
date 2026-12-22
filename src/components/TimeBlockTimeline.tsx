@@ -1,7 +1,7 @@
-import { Check, Play, Plus, Trash2 } from 'lucide-react';
+import { Calendar, Check, Play, Plus, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { formatMinutes } from '../lib/date';
-import type { Task, TimeBlock } from '../types/planner';
+import type { ExternalCalendarEvent, Task, TimeBlock } from '../types/planner';
 
 const HOUR_HEIGHT = 60; // px per hour (1px = 1min!)
 const SNAP_MINUTES = 15;
@@ -26,6 +26,7 @@ interface TimeBlockTimelineProps {
   startHour: number;
   endHour: number;
   blocks: TimeBlock[];
+  externalEvents?: ExternalCalendarEvent[];
   onCreateBlock: (input: {
     title: string;
     startMin: number;
@@ -45,6 +46,7 @@ export function TimeBlockTimeline({
   startHour,
   endHour,
   blocks,
+  externalEvents = [],
   onCreateBlock,
   onUpdateBlock,
   onDeleteBlock,
@@ -71,6 +73,8 @@ export function TimeBlockTimeline({
 
   const hours = Array.from({ length: endHour - startHour }, (_, i) => startHour + i);
   const dayBlocks = blocks.filter((b) => !b.deletedAt && b.localDate === localDate);
+  const dayExternalEvents = externalEvents.filter((ev) => ev.localDate === localDate && !ev.isAllDay);
+  const allDayExternal = externalEvents.filter((ev) => ev.localDate === localDate && ev.isAllDay);
   const totalHeight = hours.length * HOUR_HEIGHT;
 
   const snap = (mins: number) => Math.round(mins / SNAP_MINUTES) * SNAP_MINUTES;
@@ -207,6 +211,22 @@ export function TimeBlockTimeline({
         </form>
       )}
 
+      {/* Read-only all-day calendar events strip */}
+      {allDayExternal.length > 0 && (
+        <div className="flex flex-wrap gap-1.5 border-b border-border/60 bg-bg/35 px-4 py-2">
+          {allDayExternal.map((ev) => (
+            <span
+              key={ev.id}
+              className="inline-flex items-center gap-1.5 rounded-full border border-dashed px-2.5 py-0.5 text-[10px] font-medium text-text"
+              style={{ borderColor: `${ev.color}99`, backgroundColor: `${ev.color}18` }}
+            >
+              <Calendar className="h-3 w-3" style={{ color: ev.color }} />
+              {ev.title} (All day)
+            </span>
+          ))}
+        </div>
+      )}
+
       {/* Scrollable hourly grid */}
       <div ref={containerRef} className="relative flex-1 overflow-y-auto px-3 py-3">
         <div className="relative flex" style={{ height: totalHeight }}>
@@ -255,6 +275,34 @@ export function TimeBlockTimeline({
                 <div className="h-[2px] flex-1 bg-accent/80" />
               </div>
             )}
+
+            {/* Read-only synced Google / external calendar events */}
+            {dayExternalEvents.map((ev) => {
+              const top = ev.startMin - startHour * 60;
+              const height = Math.max(26, ev.durationMin);
+              if (top + height < 0 || top > totalHeight) return null;
+              return (
+                <div
+                  key={`ext-${ev.id}`}
+                  style={{
+                    top: Math.max(0, top),
+                    height,
+                    borderColor: `${ev.color}88`,
+                    backgroundColor: `${ev.color}1a`,
+                  }}
+                  title="Synced calendar event (read-only)"
+                  className="pointer-events-none absolute left-2 right-1 z-[5] flex flex-col justify-center overflow-hidden rounded-xl border border-dashed px-3 py-1 backdrop-blur-sm"
+                >
+                  <div className="flex items-center gap-1.5 truncate text-[11px] font-semibold text-text/90">
+                    <Calendar className="h-3 w-3 shrink-0" style={{ color: ev.color }} />
+                    <span className="truncate">{ev.title}</span>
+                  </div>
+                  <div className="tabular text-[9px] text-muted">
+                    {formatMinutes(ev.startMin)} – {formatMinutes(ev.startMin + ev.durationMin)}
+                  </div>
+                </div>
+              );
+            })}
 
             {/* Time blocks */}
             {dayBlocks.map((block) => {

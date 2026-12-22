@@ -226,6 +226,28 @@ export interface Book {
   createdAt: string;
 }
 
+export interface CalendarConnection {
+  id: string;
+  provider: 'google' | 'outlook' | 'ics';
+  displayName: string;
+  color: string;
+  lastSyncedAt: string | null;
+  isEnabled: boolean;
+}
+
+export interface ExternalCalendarEvent {
+  id: string;
+  connectionId: string;
+  title: string;
+  localDate: string; // YYYY-MM-DD
+  startAt: string;
+  endAt: string;
+  startMin: number;
+  durationMin: number;
+  isAllDay: boolean;
+  color: string;
+}
+
 export interface OutboxMutation {
   id: string;
   table: string;
@@ -249,6 +271,8 @@ export interface PlannerState {
   dayTemplates: DayTemplate[];
   focusGoals: FocusGoal[];
   books: Book[];
+  calendarConnections: CalendarConnection[];
+  externalEvents: ExternalCalendarEvent[];
   lastWeeklyReviewAt: string | null;
   outbox: OutboxMutation[];
   lastSyncedAt: string | null;

@@ -67,6 +67,8 @@ export function buildEmptyState(user: AuthUser): PlannerState {
     ],
     focusGoals: [],
     books: [],
+    calendarConnections: [],
+    externalEvents: [],
     lastWeeklyReviewAt: null,
     outbox: [],
     lastSyncedAt: null,
@@ -687,6 +689,8 @@ export function buildSeedState(): PlannerState {
         createdAt: now,
       },
     ],
+    calendarConnections: [],
+    externalEvents: [],
     lastWeeklyReviewAt: null,
     outbox: [],
     lastSyncedAt: null,
@@ -731,6 +735,8 @@ export function loadState(): PlannerState {
       },
       focusGoals: parsed.focusGoals ?? buildSeedState().focusGoals,
       books: parsed.books ?? buildSeedState().books,
+      calendarConnections: parsed.calendarConnections ?? [],
+      externalEvents: parsed.externalEvents ?? [],
       lastWeeklyReviewAt: parsed.lastWeeklyReviewAt ?? null,
     };
   } catch {

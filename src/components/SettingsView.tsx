@@ -1,5 +1,6 @@
 import {
   Bell,
+  Calendar,
   Check,
   Cloud,
   Download,
@@ -9,6 +10,8 @@ import {
   RotateCcw,
   ShieldCheck,
   SlidersHorizontal,
+  Trash2,
+  Upload,
   UserCheck,
   Volume2,
 } from 'lucide-react';
@@ -34,6 +37,10 @@ interface SettingsViewProps {
   onReplayOnboarding: () => void;
   onSignOut: () => void;
   onSyncNow: () => void;
+  onConnectCalendarUrl: (icsUrl: string, displayName: string, color: string) => Promise<string | null>;
+  onSyncCalendars: () => Promise<void>;
+  onDisconnectCalendar: (connectionId: string) => Promise<void>;
+  onImportLocalIcs: (file: File) => Promise<void>;
   onResetDemoData: () => void;
 }
 
@@ -53,10 +60,30 @@ export function SettingsView({
   onReplayOnboarding,
   onSignOut,
   onSyncNow,
+  onConnectCalendarUrl,
+  onSyncCalendars,
+  onDisconnectCalendar,
+  onImportLocalIcs,
   onResetDemoData,
 }: SettingsViewProps) {
   const [notifStatus, setNotifStatus] = useState<string | null>(null);
+  const [icsUrl, setIcsUrl] = useState('');
+  const [calName, setCalName] = useState('Google Calendar');
+  const [calColor, setCalColor] = useState('#38BDF8');
+  const [calError, setCalError] = useState<string | null>(null);
+  const [calBusy, setCalBusy] = useState(false);
   const isCloudSignedIn = state.authUser?.mode === 'supabase';
+
+  const handleConnectCal = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!icsUrl.trim()) return;
+    setCalError(null);
+    setCalBusy(true);
+    const err = await onConnectCalendarUrl(icsUrl.trim(), calName.trim() || 'Google Calendar', calColor);
+    setCalBusy(false);
+    if (err) setCalError(err);
+    else setIcsUrl('');
+  };
 
   const handleTestNotification = async () => {
     await sendDesktopNotification(
@@ -458,6 +485,128 @@ export function SettingsView({
           </div>
         </SpotlightCard>
       </section>
+
+      {/* Google Calendar Sync */}
+      <SpotlightCard className="space-y-4 p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Calendar className="h-4 w-4 text-water" />
+            <div>
+              <h2 className="text-sm font-semibold">Google Calendar Sync</h2>
+              <p className="text-xs text-muted">
+                Show Google Calendar events alongside your focus blocks on Today and Week.
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <label className="btn-ghost cursor-pointer text-xs">
+              <Upload className="h-3.5 w-3.5" /> Import .ics
+              <input
+                type="file"
+                accept=".ics,text/calendar"
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) onImportLocalIcs(file);
+                  e.target.value = '';
+                }}
+              />
+            </label>
+            {isCloudSignedIn && state.calendarConnections.length > 0 && (
+              <ProgressMorphButton
+                label="Refresh feeds"
+                doneLabel="Updated"
+                icon={<RefreshCw className="h-3.5 w-3.5" />}
+                onAction={onSyncCalendars}
+                className="btn-ghost text-xs"
+              />
+            )}
+          </div>
+        </div>
+
+        {/* Connect Google Calendar iCal secret URL (works via deployed Supabase Edge Function) */}
+        <form onSubmit={handleConnectCal} className="grid grid-cols-1 gap-2 sm:grid-cols-12">
+          <input
+            value={icsUrl}
+            onChange={(e) => setIcsUrl(e.target.value)}
+            placeholder="https://calendar.google.com/calendar/ical/.../basic.ics"
+            className="input-field text-xs sm:col-span-6"
+          />
+          <input
+            value={calName}
+            onChange={(e) => setCalName(e.target.value)}
+            placeholder="Calendar name"
+            className="input-field text-xs sm:col-span-3"
+          />
+          <div className="flex items-center gap-2 sm:col-span-3">
+            <input
+              type="color"
+              value={calColor}
+              onChange={(e) => setCalColor(e.target.value)}
+              className="h-9 w-9 shrink-0 cursor-pointer rounded-lg border border-border bg-transparent p-0.5"
+              title="Calendar event color"
+            />
+            <button
+              type="submit"
+              disabled={!isCloudSignedIn || calBusy || !icsUrl.trim()}
+              className="btn-primary flex-1 text-xs"
+            >
+              {calBusy ? 'Linking...' : 'Connect'}
+            </button>
+          </div>
+        </form>
+
+        {calError && (
+          <div className="rounded-xl border border-danger/35 bg-danger/10 px-3 py-2 text-xs text-danger">
+            {calError}
+          </div>
+        )}
+
+        <p className="text-[11px] text-muted">
+          Find this URL in Google Calendar under <strong>Settings → your calendar → Integrate calendar → Secret address in iCal format</strong>.
+          {!isCloudSignedIn && ' Sign in to your Supabase account above to sync live URLs, or use Import .ics offline.'}
+        </p>
+
+        {state.calendarConnections.length > 0 && (
+          <div className="space-y-2 border-t border-border/50 pt-3">
+            {state.calendarConnections.map((conn) => {
+              const eventCount = state.externalEvents.filter(
+                (ev) => ev.connectionId === conn.id
+              ).length;
+              return (
+                <div
+                  key={conn.id}
+                  className="surface-well flex flex-wrap items-center justify-between gap-2 rounded-xl px-3.5 py-2.5 text-xs"
+                >
+                  <div className="flex items-center gap-2.5">
+                    <span
+                      className="h-2.5 w-2.5 rounded-full"
+                      style={{ backgroundColor: conn.color }}
+                    />
+                    <div>
+                      <div className="font-semibold text-text">{conn.displayName}</div>
+                      <div className="text-[10px] text-muted">
+                        {conn.provider.toUpperCase()} — {eventCount} events
+                        {conn.lastSyncedAt
+                          ? ` — synced ${new Date(conn.lastSyncedAt).toLocaleTimeString()}`
+                          : ''}
+                      </div>
+                    </div>
+                  </div>
+                  <HoldToConfirmButton
+                    onConfirm={() => onDisconnectCalendar(conn.id)}
+                    confirmLabel="Hold..."
+                    durationMs={750}
+                    className="inline-flex items-center gap-1 rounded-lg border border-danger/25 px-2.5 py-1 text-[10px] font-medium text-danger hover:border-danger/50"
+                  >
+                    <Trash2 className="h-3 w-3" /> Disconnect
+                  </HoldToConfirmButton>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </SpotlightCard>
     </div>
   );
 }

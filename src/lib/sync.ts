@@ -1,8 +1,10 @@
 import type {
   Book,
   BookStatus,
+  CalendarConnection,
   DailyJournal,
   DayTemplate,
+  ExternalCalendarEvent,
   FocusGoal,
   FocusMilestone,
   Habit,
@@ -512,6 +514,8 @@ export async function pullAllRemoteState(
       })),
   }));
 
+  const calendar = await pullCalendarData(userId);
+
   return {
     profile: profilePatch ? { ...base.profile, ...profilePatch } : base.profile,
     tasks,
@@ -525,8 +529,73 @@ export async function pullAllRemoteState(
     focusGoals,
     recurringRules,
     dayTemplates: remoteTemplates.length > 0 ? remoteTemplates : base.dayTemplates,
+    calendarConnections: calendar.connections,
+    externalEvents: calendar.events,
     lastSyncedAt: new Date().toISOString(),
   };
+}
+
+export async function pullCalendarData(userId: string): Promise<{
+  connections: CalendarConnection[];
+  events: ExternalCalendarEvent[];
+}> {
+  const client = getSupabaseClient();
+  if (!client) return { connections: [], events: [] };
+
+  const [connsRes, eventsRes] = await Promise.all([
+    client.from('calendar_connections_safe').select('*').eq('user_id', userId),
+    client
+      .from('external_calendar_events')
+      .select('id, connection_id, title, start_at, end_at, is_all_day, local_date')
+      .eq('user_id', userId)
+      .is('deleted_at', null),
+  ]);
+
+  const connections: CalendarConnection[] = (connsRes.data ?? []).map((c) => ({
+    id: c.id,
+    provider: c.provider as 'google' | 'outlook' | 'ics',
+    displayName: c.display_name ?? 'Google Calendar',
+    color: c.color ?? '#38BDF8',
+    lastSyncedAt: c.last_synced_at ?? null,
+    isEnabled: Boolean(c.is_enabled),
+  }));
+
+  const colorMap = new Map(connections.map((c) => [c.id, c.color]));
+
+  const events: ExternalCalendarEvent[] = (eventsRes.data ?? []).map((ev) => {
+    const startMs = new Date(ev.start_at).getTime();
+    const endMs = new Date(ev.end_at).getTime();
+    return {
+      id: ev.id,
+      connectionId: ev.connection_id,
+      title: ev.title,
+      localDate: ev.local_date,
+      startAt: ev.start_at,
+      endAt: ev.end_at,
+      startMin: ev.is_all_day ? 0 : isoToStartMin(ev.start_at),
+      durationMin: ev.is_all_day
+        ? 30
+        : Math.max(15, Math.round((endMs - startMs) / 60_000)),
+      isAllDay: Boolean(ev.is_all_day),
+      color: colorMap.get(ev.connection_id) ?? '#38BDF8',
+    };
+  });
+
+  return { connections, events };
+}
+
+export async function invokeCalendarSync(payload: {
+  action: 'connect' | 'sync' | 'disconnect';
+  icsUrl?: string;
+  displayName?: string;
+  color?: string;
+  connectionId?: string;
+}): Promise<{ ok: boolean; syncedCount?: number; error?: string }> {
+  const client = getSupabaseClient();
+  if (!client) return { ok: false, error: 'Supabase not configured.' };
+  const { data, error } = await client.functions.invoke('sync-calendar', { body: payload });
+  if (error) return { ok: false, error: error.message };
+  return data as { ok: boolean; syncedCount?: number; error?: string };
 }
 
 /**

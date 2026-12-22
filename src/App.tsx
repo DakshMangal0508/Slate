@@ -19,12 +19,15 @@ import { TodayView } from './components/TodayView';
 import { TopNavBar } from './components/TopNavBar';
 import { WeekView } from './components/WeekView';
 import { createId, getLogicalDate } from './lib/date';
+import { parseLocalIcsFile } from './lib/ics';
 import { playSound } from './lib/sounds';
 import { buildEmptyState, buildSeedState, loadState, saveState } from './lib/storage';
 import { computeAllStreaks, getDayPillarStatus } from './lib/streaks';
 import { getSupabaseClient, isSupabaseConfigured } from './lib/supabase';
 import {
+  invokeCalendarSync,
   pullAllRemoteState,
+  pullCalendarData,
   pushAllLocalState,
   pushRemoteProfile,
   subscribeToUserChanges,
@@ -1118,6 +1121,78 @@ export function App() {
     showToast(`Welcome to Slate, ${payload.displayName}`);
   };
 
+  const handleConnectCalendarUrl = async (
+    icsUrl: string,
+    displayName: string,
+    color: string
+  ): Promise<string | null> => {
+    if (state.authUser?.mode !== 'supabase') {
+      return 'Sign in with your Supabase account to connect a live calendar feed.';
+    }
+    const res = await invokeCalendarSync({ action: 'connect', icsUrl, displayName, color });
+    if (!res.ok) return res.error ?? 'Failed to connect calendar.';
+    const cal = await pullCalendarData(state.authUser.id);
+    setState((prev) => ({
+      ...prev,
+      calendarConnections: cal.connections,
+      externalEvents: cal.events,
+    }));
+    showToast(`Synced ${res.syncedCount ?? 0} calendar events`);
+    return null;
+  };
+
+  const handleSyncCalendars = async () => {
+    if (state.authUser?.mode !== 'supabase') return;
+    const res = await invokeCalendarSync({ action: 'sync' });
+    if (res.ok) {
+      const cal = await pullCalendarData(state.authUser.id);
+      setState((prev) => ({
+        ...prev,
+        calendarConnections: cal.connections,
+        externalEvents: cal.events,
+      }));
+      showToast(`Refreshed ${res.syncedCount ?? 0} calendar events`);
+    }
+  };
+
+  const handleDisconnectCalendar = async (connectionId: string) => {
+    if (state.authUser?.mode === 'supabase' && !connectionId.startsWith('local-')) {
+      await invokeCalendarSync({ action: 'disconnect', connectionId });
+    }
+    setState((prev) => ({
+      ...prev,
+      calendarConnections: prev.calendarConnections.filter((c) => c.id !== connectionId),
+      externalEvents: prev.externalEvents.filter((ev) => ev.connectionId !== connectionId),
+    }));
+    showToast('Calendar disconnected');
+  };
+
+  const handleImportLocalIcs = async (file: File) => {
+    const text = await file.text();
+    if (!text.includes('BEGIN:VCALENDAR')) {
+      showToast('Invalid .ics file');
+      return;
+    }
+    const connId = `local-${createId()}`;
+    const events = parseLocalIcsFile(text, connId, '#38BDF8');
+    setState((prev) => ({
+      ...prev,
+      calendarConnections: [
+        ...prev.calendarConnections,
+        {
+          id: connId,
+          provider: 'ics',
+          displayName: file.name.replace(/\.ics$/i, ''),
+          color: '#38BDF8',
+          lastSyncedAt: new Date().toISOString(),
+          isEnabled: true,
+        },
+      ],
+      externalEvents: [...prev.externalEvents, ...events],
+    }));
+    showToast(`Imported ${events.length} events from ${file.name}`);
+  };
+
   const handleSyncNow = async () => {
     if (state.authUser?.mode !== 'supabase') return;
     await pushAllLocalState(state.authUser.id, state);
@@ -1371,6 +1446,10 @@ export function App() {
                 }}
                 onSignOut={handleSignOut}
                 onSyncNow={handleSyncNow}
+                onConnectCalendarUrl={handleConnectCalendarUrl}
+                onSyncCalendars={handleSyncCalendars}
+                onDisconnectCalendar={handleDisconnectCalendar}
+                onImportLocalIcs={handleImportLocalIcs}
                 onResetDemoData={resetDemoData}
               />
             )}

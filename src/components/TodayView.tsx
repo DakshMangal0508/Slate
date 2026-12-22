@@ -644,6 +644,7 @@ export function TodayView({
             startHour={state.profile.workdayStartHour}
             endHour={state.profile.workdayEndHour}
             blocks={state.timeBlocks}
+            externalEvents={state.externalEvents}
             onCreateBlock={onCreateBlock}
             onUpdateBlock={onUpdateBlock}
             onDeleteBlock={onDeleteBlock}
