@@ -142,12 +142,11 @@ export function AuthScreen({
       setWaveD([WAVE_SIGNUP, WAVE_SURGE_LEFT, WAVE_SIGNIN]);
     }
 
+    // Swap form right as the wave crest crosses center, with zero dead pause
     window.setTimeout(() => {
       setMode(next);
-      window.setTimeout(() => {
-        setContentVisible(true);
-      }, 90);
-    }, 340);
+      requestAnimationFrame(() => setContentVisible(true));
+    }, 200);
   };
 
   const handleResetPassword = async () => {
@@ -302,9 +301,9 @@ export function AuthScreen({
             initial={{ d: WAVE_SIGNIN }}
             animate={{ d: waveD }}
             transition={{
-              duration: Array.isArray(waveD) ? 0.78 : 0.45,
-              times: Array.isArray(waveD) ? [0, 0.48, 1] : undefined,
-              ease: [0.65, 0, 0.35, 1],
+              duration: Array.isArray(waveD) ? 0.56 : 0.35,
+              times: Array.isArray(waveD) ? [0, 0.42, 1] : undefined,
+              ease: [0.45, 0, 0.2, 1],
             }}
             fill={pal.light}
           />
@@ -328,9 +327,9 @@ export function AuthScreen({
             {/* Brand Lockup pinned to outer top corner */}
             <motion.div
               key={`brand-${mode}`}
-              initial={{ opacity: 0, y: -8 }}
-              animate={{ opacity: contentVisible ? 1 : 0, y: contentVisible ? 0 : -8 }}
-              transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
+              initial={{ opacity: 0, y: -6 }}
+              animate={{ opacity: contentVisible ? 1 : 0, y: contentVisible ? 0 : -6 }}
+              transition={{ duration: contentVisible ? 0.26 : 0.14, ease: [0.22, 1, 0.36, 1] }}
               className={`flex items-center gap-2.5 ${isSignup ? 'justify-end' : 'justify-start'}`}
             >
               <div
@@ -345,13 +344,13 @@ export function AuthScreen({
             {/* Center soft circular aura composition with animated preview */}
             <motion.div
               key={`showcase-${mode}`}
-              initial={{ opacity: 0, scale: 0.94, y: 12 }}
+              initial={{ opacity: 0, scale: 0.96, y: 8 }}
               animate={{
                 opacity: contentVisible ? 1 : 0,
-                scale: contentVisible ? 1 : 0.95,
-                y: contentVisible ? 0 : 12,
+                scale: contentVisible ? 1 : 0.97,
+                y: contentVisible ? 0 : 8,
               }}
-              transition={{ duration: 0.38, ease: [0.22, 1, 0.36, 1] }}
+              transition={{ duration: contentVisible ? 0.28 : 0.14, ease: [0.22, 1, 0.36, 1] }}
               className="relative flex flex-col items-center justify-center py-4"
             >
               <div
@@ -442,9 +441,9 @@ export function AuthScreen({
             <div className="my-auto mx-auto w-full max-w-[360px]">
               <motion.div
                 key={`form-wrap-${mode}`}
-                initial={{ opacity: 0, y: 12 }}
-                animate={{ opacity: contentVisible ? 1 : 0, y: contentVisible ? 0 : 10 }}
-                transition={{ duration: 0.34, ease: [0.22, 1, 0.36, 1] }}
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: contentVisible ? 1 : 0, y: contentVisible ? 0 : 6 }}
+                transition={{ duration: contentVisible ? 0.26 : 0.14, ease: [0.22, 1, 0.36, 1] }}
               >
                 <h1 className="mb-6 font-serif text-4xl font-semibold tracking-tight text-white">
                   {isSignup ? 'Register' : 'Login'}
