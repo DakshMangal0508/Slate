@@ -23,6 +23,7 @@ import {
   invokeCalendarSync,
   invokeDeleteAccount,
   invokeGoogleCalendarOAuth,
+  invokeOutlookCalendarOAuth,
   pullAllRemoteState,
   pullCalendarData,
   pushAllLocalState,
@@ -166,6 +167,14 @@ export function App() {
       showToast('Google Calendar sign-in cancelled');
     } else if (calStatus === 'error') {
       showToast('Could not connect Google Calendar');
+    } else if (calStatus === 'outlook-connected') {
+      snd('streak');
+      setActiveView('settings');
+      showToast('Microsoft Outlook connected');
+    } else if (calStatus === 'outlook-cancelled') {
+      showToast('Microsoft Outlook sign-in cancelled');
+    } else if (calStatus === 'outlook-error') {
+      showToast('Could not connect Microsoft Outlook');
     }
     params.delete('calendar');
     const clean = params.toString();
@@ -595,6 +604,15 @@ export function App() {
 
   const deleteBlock = (id: string) => {
     const now = new Date().toISOString();
+    const target = state.timeBlocks.find((b) => b.id === id);
+    if (target?.externalEventId && state.authUser?.mode === 'supabase') {
+      const conn = state.calendarConnections.find((c) => c.id === target.externalConnectionId);
+      if (conn?.provider === 'outlook') {
+        invokeOutlookCalendarOAuth({ action: 'push-block', blockId: id, deleteExternal: true }).catch(() => {});
+      } else {
+        invokeGoogleCalendarOAuth({ action: 'push-block', blockId: id, deleteExternal: true }).catch(() => {});
+      }
+    }
     setState((prev) => ({
       ...prev,
       timeBlocks: prev.timeBlocks.map((b) => (b.id === id ? { ...b, deletedAt: now } : b)),
@@ -1391,6 +1409,159 @@ export function App() {
     return null;
   };
 
+  const handleStartOutlookOAuth = async (): Promise<{
+    error?: string;
+    callbackUrl?: string;
+  }> => {
+    if (state.authUser?.mode !== 'supabase') {
+      return { error: 'Sign in with your Supabase account first.' };
+    }
+    const res = await invokeOutlookCalendarOAuth({
+      action: 'start',
+      redirectTo: window.location.origin,
+    });
+    if (res.ok && res.url) {
+      window.location.href = res.url;
+      return {};
+    }
+    return {
+      error: res.error ?? 'Could not start Microsoft Outlook sign-in.',
+      callbackUrl: res.callbackUrl,
+    };
+  };
+
+  const handleListOutlookCalendars = async (): Promise<{
+    calendars?: GoogleCalendarOption[];
+    error?: string;
+  }> => {
+    if (state.authUser?.mode !== 'supabase') {
+      return { error: 'Sign in with your Supabase account first.' };
+    }
+    const res = await invokeOutlookCalendarOAuth({ action: 'list-calendars' });
+    if (!res.ok) return { error: res.error ?? 'Could not load Outlook calendars.' };
+    return { calendars: res.calendars ?? [] };
+  };
+
+  const handleToggleOutlookCalendar = async (
+    cal: GoogleCalendarOption,
+    enabled: boolean
+  ): Promise<string | null> => {
+    if (state.authUser?.mode !== 'supabase') {
+      return 'Sign in with your Supabase account first.';
+    }
+    const res = await invokeOutlookCalendarOAuth({
+      action: 'toggle-calendar',
+      calendarId: cal.id,
+      summary: cal.summary,
+      color: cal.backgroundColor,
+      enabled,
+    });
+    if (!res.ok) return res.error ?? 'Could not update Outlook calendar.';
+    const calData = await pullCalendarData(state.authUser.id);
+    setState((prev) => ({
+      ...prev,
+      calendarConnections: calData.connections,
+      externalEvents: calData.events,
+    }));
+    showToast(enabled ? `Synced ${cal.summary}` : `Hidden ${cal.summary}`);
+    return null;
+  };
+
+  const handleSetCalendarSyncDirection = async (
+    connectionId: string,
+    provider: string,
+    syncDirection: 'read' | 'two_way'
+  ): Promise<string | null> => {
+    if (state.authUser?.mode !== 'supabase') return 'Sign in first.';
+    // Optimistically update local state
+    setState((prev) => ({
+      ...prev,
+      calendarConnections: prev.calendarConnections.map((c) =>
+        c.id === connectionId ? { ...c, syncDirection } : c
+      ),
+    }));
+    const res =
+      provider === 'outlook'
+        ? await invokeOutlookCalendarOAuth({ action: 'set-sync-direction', connectionId, syncDirection })
+        : await invokeGoogleCalendarOAuth({ action: 'set-sync-direction', connectionId, syncDirection });
+    if (!res.ok) {
+      setState((prev) => ({
+        ...prev,
+        calendarConnections: prev.calendarConnections.map((c) =>
+          c.id === connectionId
+            ? { ...c, syncDirection: syncDirection === 'two_way' ? 'read' : 'two_way' }
+            : c
+        ),
+      }));
+      return res.error ?? 'Could not update sync direction.';
+    }
+    showToast(syncDirection === 'two_way' ? 'Two-way write-back enabled' : 'Switched to read-only');
+    return null;
+  };
+
+  const handlePushBlockToCalendar = async (block: TimeBlock) => {
+    if (state.authUser?.mode !== 'supabase') {
+      showToast('Sign in to sync blocks to calendar');
+      return;
+    }
+    const preferredConn =
+      state.calendarConnections.find((c) => c.id === block.externalConnectionId) ??
+      state.calendarConnections.find(
+        (c) => (c.provider === 'google' || c.provider === 'outlook') && c.isEnabled && c.syncDirection === 'two_way'
+      ) ??
+      state.calendarConnections.find(
+        (c) => (c.provider === 'google' || c.provider === 'outlook') && c.isEnabled
+      );
+
+    if (!preferredConn) {
+      showToast('Connect Google or Outlook Calendar in Settings first');
+      return;
+    }
+
+    const [y, m, d] = block.localDate.split('-').map(Number);
+    const startDt = new Date(y, m - 1, d, Math.floor(block.startMin / 60), block.startMin % 60, 0, 0);
+    const endDt = new Date(startDt.getTime() + Math.max(15, block.durationMin) * 60_000);
+    const payload = {
+      action: 'push-block' as const,
+      blockId: block.id,
+      connectionId: preferredConn.id,
+      title: block.title,
+      notes: block.notes,
+      startIso: startDt.toISOString(),
+      endIso: endDt.toISOString(),
+    };
+
+    const res =
+      preferredConn.provider === 'outlook'
+        ? await invokeOutlookCalendarOAuth(payload)
+        : await invokeGoogleCalendarOAuth(payload);
+
+    if (!res.ok) {
+      showToast(res.error ?? 'Could not push block to calendar');
+      if (res.error?.includes('Reconnect')) setActiveView('settings');
+      return;
+    }
+
+    setState((prev) => ({
+      ...prev,
+      timeBlocks: prev.timeBlocks.map((b) =>
+        b.id === block.id
+          ? {
+              ...b,
+              externalEventId: res.externalEventId ?? b.externalEventId,
+              externalConnectionId: res.connectionId ?? preferredConn.id,
+            }
+          : b
+      ),
+    }));
+    snd('complete');
+    showToast(
+      block.externalEventId
+        ? `Updated on ${preferredConn.displayName}`
+        : `Pushed to ${preferredConn.displayName}`
+    );
+  };
+
   const handleConnectAppleCalendar = async (
     appleId: string,
     appPassword: string,
@@ -1440,14 +1611,16 @@ export function App() {
 
   const handleSyncCalendars = async () => {
     if (state.authUser?.mode !== 'supabase') return;
-    const [icsRes, gRes, aRes] = await Promise.allSettled([
+    const [icsRes, gRes, oRes, aRes] = await Promise.allSettled([
       invokeCalendarSync({ action: 'sync' }),
       invokeGoogleCalendarOAuth({ action: 'sync' }),
+      invokeOutlookCalendarOAuth({ action: 'sync' }),
       invokeAppleCalendarSync({ action: 'sync' }),
     ]);
     const total =
       (icsRes.status === 'fulfilled' ? icsRes.value.syncedCount ?? 0 : 0) +
       (gRes.status === 'fulfilled' ? gRes.value.syncedCount ?? 0 : 0) +
+      (oRes.status === 'fulfilled' ? oRes.value.syncedCount ?? 0 : 0) +
       (aRes.status === 'fulfilled' ? aRes.value.syncedCount ?? 0 : 0);
     const cal = await pullCalendarData(state.authUser.id);
     setState((prev) => ({
@@ -1462,6 +1635,8 @@ export function App() {
     if (state.authUser?.mode === 'supabase' && !connectionId.startsWith('local-')) {
       if (provider === 'google') {
         await invokeGoogleCalendarOAuth({ action: 'disconnect', connectionId });
+      } else if (provider === 'outlook') {
+        await invokeOutlookCalendarOAuth({ action: 'disconnect', connectionId });
       } else if (provider === 'apple') {
         await invokeAppleCalendarSync({ action: 'disconnect', connectionId });
       } else {
@@ -1652,6 +1827,10 @@ export function App() {
                     minutes: Math.max(5, block.durationMin),
                   })
                 }
+                canPushToCalendar={state.calendarConnections.some(
+                  (c) => (c.provider === 'google' || c.provider === 'outlook') && c.isEnabled
+                )}
+                onPushBlockToCalendar={handlePushBlockToCalendar}
                 onToggleHabit={toggleHabit}
                 onIncrementHabit={incrementHabit}
                 onAdjustBookPages={adjustBookPages}
@@ -1773,6 +1952,10 @@ export function App() {
                 onStartGoogleOAuth={handleStartGoogleOAuth}
                 onListGoogleCalendars={handleListGoogleCalendars}
                 onToggleGoogleCalendar={handleToggleGoogleCalendar}
+                onStartOutlookOAuth={handleStartOutlookOAuth}
+                onListOutlookCalendars={handleListOutlookCalendars}
+                onToggleOutlookCalendar={handleToggleOutlookCalendar}
+                onSetCalendarSyncDirection={handleSetCalendarSyncDirection}
                 onConnectAppleCalendar={handleConnectAppleCalendar}
                 onConnectCalendarUrl={handleConnectCalendarUrl}
                 onSyncCalendars={handleSyncCalendars}

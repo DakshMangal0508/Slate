@@ -1,4 +1,4 @@
-import { Calendar, Check, Play, Plus, Trash2 } from 'lucide-react';
+import { Calendar, CalendarCheck2, Check, Play, Plus, Trash2, UploadCloud } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { formatMinutes } from '../lib/date';
 import type { ExternalCalendarEvent, Task, TimeBlock } from '../types/planner';
@@ -38,6 +38,8 @@ interface TimeBlockTimelineProps {
   onDeleteBlock: (id: string) => void;
   onToggleComplete: (id: string) => void;
   onStartFocus?: (block: TimeBlock) => void;
+  canPushToCalendar?: boolean;
+  onPushBlockToCalendar?: (block: TimeBlock) => void;
 }
 
 export function TimeBlockTimeline({
@@ -52,6 +54,8 @@ export function TimeBlockTimeline({
   onDeleteBlock,
   onToggleComplete,
   onStartFocus,
+  canPushToCalendar = false,
+  onPushBlockToCalendar,
 }: TimeBlockTimelineProps) {
   const [nowMinutes, setNowMinutes] = useState(() => {
     const n = new Date();
@@ -354,6 +358,26 @@ export function TimeBlockTimeline({
                     </div>
 
                     <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition group-hover:opacity-100">
+                      {canPushToCalendar && onPushBlockToCalendar && (
+                        <button
+                          type="button"
+                          onClick={() => onPushBlockToCalendar(block)}
+                          className={`rounded p-1 hover:bg-surface ${
+                            block.externalEventId ? 'text-success' : 'text-muted hover:text-water'
+                          }`}
+                          title={
+                            block.externalEventId
+                              ? 'Synced to calendar (click to update)'
+                              : 'Push to connected calendar'
+                          }
+                        >
+                          {block.externalEventId ? (
+                            <CalendarCheck2 className="h-3.5 w-3.5" />
+                          ) : (
+                            <UploadCloud className="h-3.5 w-3.5" />
+                          )}
+                        </button>
+                      )}
                       {onStartFocus && (
                         <button
                           type="button"

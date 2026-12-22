@@ -71,6 +71,8 @@ interface TodayViewProps {
   onDeleteBlock: (id: string) => void;
   onToggleBlockComplete: (id: string) => void;
   onStartFocus: (block: TimeBlock) => void;
+  canPushToCalendar?: boolean;
+  onPushBlockToCalendar?: (block: TimeBlock) => void;
   onToggleHabit: (habit: Habit, date: string) => void;
   onIncrementHabit: (habit: Habit, date: string, delta: number) => void;
   onAdjustBookPages: (bookId: string, delta: number) => void;
@@ -113,6 +115,8 @@ export function TodayView({
   onDeleteBlock,
   onToggleBlockComplete,
   onStartFocus,
+  canPushToCalendar = false,
+  onPushBlockToCalendar,
   onToggleHabit,
   onIncrementHabit,
   onAdjustBookPages,
@@ -952,6 +956,8 @@ export function TodayView({
             onDeleteBlock={onDeleteBlock}
             onToggleComplete={onToggleBlockComplete}
             onStartFocus={onStartFocus}
+            canPushToCalendar={canPushToCalendar}
+            onPushBlockToCalendar={onPushBlockToCalendar}
           />
         </div>
 

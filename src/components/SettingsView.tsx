@@ -47,6 +47,14 @@ interface SettingsViewProps {
   onStartGoogleOAuth: () => Promise<{ error?: string; callbackUrl?: string }>;
   onListGoogleCalendars: () => Promise<{ calendars?: GoogleCalendarOption[]; error?: string }>;
   onToggleGoogleCalendar: (cal: GoogleCalendarOption, enabled: boolean) => Promise<string | null>;
+  onStartOutlookOAuth: () => Promise<{ error?: string; callbackUrl?: string }>;
+  onListOutlookCalendars: () => Promise<{ calendars?: GoogleCalendarOption[]; error?: string }>;
+  onToggleOutlookCalendar: (cal: GoogleCalendarOption, enabled: boolean) => Promise<string | null>;
+  onSetCalendarSyncDirection: (
+    connectionId: string,
+    provider: string,
+    direction: 'read' | 'two_way'
+  ) => Promise<string | null>;
   onConnectAppleCalendar: (
     appleId: string,
     appPassword: string,
@@ -80,6 +88,10 @@ export function SettingsView({
   onStartGoogleOAuth,
   onListGoogleCalendars,
   onToggleGoogleCalendar,
+  onStartOutlookOAuth,
+  onListOutlookCalendars,
+  onToggleOutlookCalendar,
+  onSetCalendarSyncDirection,
   onConnectAppleCalendar,
   onConnectCalendarUrl,
   onSyncCalendars,
@@ -105,6 +117,14 @@ export function SettingsView({
   const [googleCalOptions, setGoogleCalOptions] = useState<GoogleCalendarOption[]>([]);
   const [calPickerLoading, setCalPickerLoading] = useState(false);
   const [togglingCalIds, setTogglingCalIds] = useState<Record<string, 'on' | 'off'>>({});
+
+  // Outlook multi-calendar picker state
+  const [outlookBusy, setOutlookBusy] = useState(false);
+  const [outlookPickerOpen, setOutlookPickerOpen] = useState(false);
+  const [outlookCalOptions, setOutlookCalOptions] = useState<GoogleCalendarOption[]>([]);
+  const [outlookPickerLoading, setOutlookPickerLoading] = useState(false);
+  const [togglingOutlookIds, setTogglingOutlookIds] = useState<Record<string, 'on' | 'off'>>({});
+  const [syncDirBusy, setSyncDirBusy] = useState<Record<string, boolean>>({});
 
   // Local slider drafts so dragging stays 60fps without flooding App state / Supabase
   const [draftSpeed, setDraftSpeed] = useState<number>(state.profile.shaderSpeed);
@@ -138,6 +158,51 @@ export function SettingsView({
 
   const isCloudSignedIn = state.authUser?.mode === 'supabase';
   const hasGoogleConnection = state.calendarConnections.some((c) => c.provider === 'google');
+  const hasOutlookConnection = state.calendarConnections.some((c) => c.provider === 'outlook');
+
+  const handleOutlookOneClick = async () => {
+    setCalError(null);
+    setOauthCallbackHint(null);
+    setOutlookBusy(true);
+    const res = await onStartOutlookOAuth();
+    setOutlookBusy(false);
+    if (res.error) setCalError(res.error);
+    if (res.callbackUrl) setOauthCallbackHint(res.callbackUrl);
+  };
+
+  const handleOpenOutlookPicker = async () => {
+    if (outlookPickerOpen) {
+      setOutlookPickerOpen(false);
+      return;
+    }
+    setCalError(null);
+    setOutlookPickerOpen(true);
+    setOutlookPickerLoading(true);
+    const res = await onListOutlookCalendars();
+    setOutlookPickerLoading(false);
+    if (res.error) setCalError(res.error);
+    if (res.calendars) setOutlookCalOptions(res.calendars);
+  };
+
+  const handleToggleOutlookCal = async (cal: GoogleCalendarOption, nextEnabled: boolean) => {
+    setCalError(null);
+    setOutlookCalOptions((prev) =>
+      prev.map((c) => (c.id === cal.id ? { ...c, connected: nextEnabled } : c))
+    );
+    setTogglingOutlookIds((prev) => ({ ...prev, [cal.id]: nextEnabled ? 'on' : 'off' }));
+    const err = await onToggleOutlookCalendar(cal, nextEnabled);
+    setTogglingOutlookIds((prev) => {
+      const next = { ...prev };
+      delete next[cal.id];
+      return next;
+    });
+    if (err) {
+      setCalError(err);
+      setOutlookCalOptions((prev) =>
+        prev.map((c) => (c.id === cal.id ? { ...c, connected: !nextEnabled } : c))
+      );
+    }
+  };
 
   const handleOpenCalPicker = async () => {
     if (calPickerOpen) {
@@ -880,18 +945,18 @@ export function SettingsView({
         </div>
 
         {/* Primary 1-click provider cards */}
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
           {/* Google Calendar (One-click OAuth2) */}
           <div className="surface-well flex flex-col justify-between gap-3 rounded-2xl p-4">
             <div>
               <div className="flex items-center justify-between">
                 <span className="text-sm font-semibold text-text">Google Calendar</span>
                 <span className="rounded-full bg-water/15 px-2 py-0.5 text-[10px] font-semibold text-water">
-                  OAuth 2.0
+                  Two-way
                 </span>
               </div>
               <p className="mt-1 text-xs text-muted">
-                One-click sign-in with your Google account. Refresh tokens stay server-side in Supabase.
+                Sync events in and push Slate focus blocks back to Google Calendar.
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
@@ -905,8 +970,8 @@ export function SettingsView({
                 {calBusy
                   ? 'Starting...'
                   : hasGoogleConnection
-                  ? 'Reconnect Google'
-                  : 'Connect Google Calendar'}
+                  ? 'Reconnect'
+                  : 'Connect Google'}
               </button>
               {hasGoogleConnection && (
                 <button
@@ -915,7 +980,47 @@ export function SettingsView({
                   disabled={!isCloudSignedIn || calPickerLoading}
                   className="btn-ghost shrink-0 text-xs"
                 >
-                  {calPickerOpen ? 'Hide calendars' : 'Manage calendars'}
+                  {calPickerOpen ? 'Hide' : 'Manage'}
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Microsoft Outlook (One-click OAuth2) */}
+          <div className="surface-well flex flex-col justify-between gap-3 rounded-2xl p-4">
+            <div>
+              <div className="flex items-center justify-between">
+                <span className="text-sm font-semibold text-text">Microsoft Outlook</span>
+                <span className="rounded-full bg-accent-soft px-2 py-0.5 text-[10px] font-semibold text-accent">
+                  OAuth 2.0
+                </span>
+              </div>
+              <p className="mt-1 text-xs text-muted">
+                Two-way sync for Outlook.com and Microsoft 365 work/school calendars.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={handleOutlookOneClick}
+                disabled={!isCloudSignedIn || outlookBusy}
+                className="btn-ghost flex-1 text-xs"
+              >
+                <Calendar className="h-3.5 w-3.5 text-water" />
+                {outlookBusy
+                  ? 'Starting...'
+                  : hasOutlookConnection
+                  ? 'Reconnect'
+                  : 'Connect Outlook'}
+              </button>
+              {hasOutlookConnection && (
+                <button
+                  type="button"
+                  onClick={handleOpenOutlookPicker}
+                  disabled={!isCloudSignedIn || outlookPickerLoading}
+                  className="btn-ghost shrink-0 text-xs"
+                >
+                  {outlookPickerOpen ? 'Hide' : 'Manage'}
                 </button>
               )}
             </div>
@@ -927,11 +1032,11 @@ export function SettingsView({
               <div className="flex items-center justify-between">
                 <span className="text-sm font-semibold text-text">Apple Calendar</span>
                 <span className="rounded-full bg-surface-2/80 px-2 py-0.5 text-[10px] font-semibold text-muted">
-                  iCloud CalDAV
+                  CalDAV
                 </span>
               </div>
               <p className="mt-1 text-xs text-muted">
-                Connect your iCloud Calendar with an Apple app-specific password. Native EventKit is queued for macOS &amp; iOS.
+                Connect iCloud Calendar with an Apple app-specific password.
               </p>
             </div>
             <button
@@ -944,7 +1049,7 @@ export function SettingsView({
               className="btn-ghost w-full text-xs"
             >
               <Calendar className="h-3.5 w-3.5 text-danger" />
-              {appleOpen ? 'Hide iCloud form' : 'Connect Apple Calendar'}
+              {appleOpen ? 'Hide form' : 'Connect Apple'}
             </button>
           </div>
         </div>
@@ -992,6 +1097,61 @@ export function SettingsView({
                         onChange={(next) => {
                           if (togglingCalIds[cal.id]) return;
                           handleToggleGoogleCal(cal, next);
+                        }}
+                        label={`Toggle ${cal.summary}`}
+                        size="sm"
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Multi-calendar Outlook picker */}
+        {outlookPickerOpen && (
+          <div className="surface-well space-y-2.5 rounded-2xl border border-border/50 p-4">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold text-text">Outlook Calendars to sync</span>
+              {outlookPickerLoading && (
+                <span className="text-[11px] text-muted">Loading calendars...</span>
+              )}
+            </div>
+            {!outlookPickerLoading && outlookCalOptions.length === 0 ? (
+              <p className="text-[11px] text-muted">
+                No Outlook calendars returned. Try clicking Reconnect above.
+              </p>
+            ) : (
+              <div className="space-y-1.5">
+                {outlookCalOptions.map((cal) => (
+                  <div
+                    key={cal.id}
+                    className="flex items-center justify-between gap-3 rounded-xl border border-border/50 bg-bg/50 px-3 py-2 text-xs"
+                  >
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <span
+                        className="h-2.5 w-2.5 shrink-0 rounded-full"
+                        style={{ backgroundColor: cal.backgroundColor }}
+                      />
+                      <span className="truncate font-medium text-text">{cal.summary}</span>
+                      {cal.primary && (
+                        <span className="shrink-0 rounded-full bg-accent-soft px-1.5 py-0.5 text-[9px] font-semibold text-accent">
+                          Default
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      {togglingOutlookIds[cal.id] && (
+                        <span className="text-[10px] font-medium text-muted">
+                          {togglingOutlookIds[cal.id] === 'on' ? 'Syncing...' : 'Hiding...'}
+                        </span>
+                      )}
+                      <SquashToggle
+                        checked={cal.connected}
+                        onChange={(next) => {
+                          if (togglingOutlookIds[cal.id]) return;
+                          handleToggleOutlookCal(cal, next);
                         }}
                         label={`Toggle ${cal.summary}`}
                         size="sm"
@@ -1103,14 +1263,41 @@ export function SettingsView({
                       </div>
                     </div>
                   </div>
-                  <HoldToConfirmButton
-                    onConfirm={() => onDisconnectCalendar(conn.id, conn.provider)}
-                    confirmLabel="Hold..."
-                    durationMs={750}
-                    className="inline-flex items-center gap-1 rounded-lg border border-danger/25 px-2.5 py-1 text-[10px] font-medium text-danger hover:border-danger/50"
-                  >
-                    <Trash2 className="h-3 w-3" /> Disconnect
-                  </HoldToConfirmButton>
+                  <div className="flex flex-wrap items-center gap-3">
+                    {(conn.provider === 'google' || conn.provider === 'outlook') && conn.isEnabled && (
+                      <div className="flex items-center gap-1.5 text-[10px] text-muted">
+                        <span>Two-way</span>
+                        <SquashToggle
+                          checked={conn.syncDirection === 'two_way'}
+                          onChange={async (next) => {
+                            if (syncDirBusy[conn.id]) return;
+                            setSyncDirBusy((p) => ({ ...p, [conn.id]: true }));
+                            const err = await onSetCalendarSyncDirection(
+                              conn.id,
+                              conn.provider,
+                              next ? 'two_way' : 'read'
+                            );
+                            setSyncDirBusy((p) => {
+                              const copy = { ...p };
+                              delete copy[conn.id];
+                              return copy;
+                            });
+                            if (err) setCalError(err);
+                          }}
+                          label={`Two-way sync for ${conn.displayName}`}
+                          size="sm"
+                        />
+                      </div>
+                    )}
+                    <HoldToConfirmButton
+                      onConfirm={() => onDisconnectCalendar(conn.id, conn.provider)}
+                      confirmLabel="Hold..."
+                      durationMs={750}
+                      className="inline-flex items-center gap-1 rounded-lg border border-danger/25 px-2.5 py-1 text-[10px] font-medium text-danger hover:border-danger/50"
+                    >
+                      <Trash2 className="h-3 w-3" /> Disconnect
+                    </HoldToConfirmButton>
+                  </div>
                 </div>
               );
             })}

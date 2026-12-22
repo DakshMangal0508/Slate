@@ -91,6 +91,8 @@ export interface TimeBlock {
   isFocusBlock: boolean;
   isCompleted: boolean;
   completedAt?: string;
+  externalEventId?: string;
+  externalConnectionId?: string;
   createdAt: string;
   updatedAt: string;
   deletedAt?: string;
@@ -231,6 +233,7 @@ export interface CalendarConnection {
   provider: 'google' | 'apple' | 'outlook' | 'ics';
   displayName: string;
   color: string;
+  syncDirection?: 'read' | 'two_way';
   lastSyncedAt: string | null;
   isEnabled: boolean;
 }

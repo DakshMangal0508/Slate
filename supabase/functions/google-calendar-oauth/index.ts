@@ -47,8 +47,18 @@ async function fetchAndStoreGoogleEvents(
   const items = data.items ?? [];
   if (items.length === 0) return 0;
 
+  // Exclude events originally pushed from Slate time_blocks so they don't render twice.
+  const { data: pushedBlocks } = await admin
+    .from("time_blocks")
+    .select("external_event_id")
+    .eq("user_id", userId)
+    .eq("external_connection_id", connectionId)
+    .not("external_event_id", "is", null)
+    .is("deleted_at", null);
+  const pushedIds = new Set((pushedBlocks ?? []).map((b) => b.external_event_id as string));
+
   const rows = items
-    .filter((ev) => ev.id && (ev.start?.dateTime || ev.start?.date))
+    .filter((ev) => ev.id && !pushedIds.has(ev.id) && (ev.start?.dateTime || ev.start?.date))
     .map((ev) => {
       const isAllDay = Boolean(ev.start?.date && !ev.start?.dateTime);
       const startAt = ev.start?.dateTime ?? `${ev.start?.date}T00:00:00.000Z`;
@@ -171,7 +181,7 @@ Deno.serve(async (req: Request) => {
 
     const { data: stateRow, error: stateErr } = await admin
       .from("oauth_states")
-      .select("user_id, redirect_to, created_at")
+      .select("user_id, redirect_to, created_at, provider")
       .eq("state", state)
       .maybeSingle();
 
@@ -183,7 +193,7 @@ Deno.serve(async (req: Request) => {
     }
     const isExpiredState =
       !stateRow?.created_at || Date.now() - new Date(stateRow.created_at).getTime() > 15 * 60_000;
-    if (!stateRow || isExpiredState) {
+    if (!stateRow || stateRow.provider !== "google" || isExpiredState) {
       return new Response("Invalid or expired OAuth state", { status: 400 });
     }
     const redirectBase = stateRow.redirect_to || "http://localhost:1420";
@@ -291,13 +301,27 @@ Deno.serve(async (req: Request) => {
   if (authError || !user) return json({ error: "Unauthorized" }, 401);
 
   const body = (await req.json().catch(() => ({}))) as {
-    action?: "start" | "sync" | "disconnect" | "list-calendars" | "toggle-calendar";
+    action?:
+      | "start"
+      | "sync"
+      | "disconnect"
+      | "list-calendars"
+      | "toggle-calendar"
+      | "set-sync-direction"
+      | "push-block";
     redirectTo?: string;
     connectionId?: string;
     calendarId?: string;
     summary?: string;
     color?: string;
     enabled?: boolean;
+    syncDirection?: "read" | "two_way";
+    blockId?: string;
+    title?: string;
+    notes?: string;
+    startIso?: string;
+    endIso?: string;
+    deleteExternal?: boolean;
   };
 
   if (body.action === "start") {
@@ -315,6 +339,7 @@ Deno.serve(async (req: Request) => {
     const { error: insertStateErr } = await admin.from("oauth_states").insert({
       state,
       user_id: user.id,
+      provider: "google",
       redirect_to: body.redirectTo || "http://localhost:1420",
     });
     if (insertStateErr) {
@@ -326,7 +351,10 @@ Deno.serve(async (req: Request) => {
     authUrl.searchParams.set("client_id", clientId);
     authUrl.searchParams.set("redirect_uri", callbackUrl);
     authUrl.searchParams.set("response_type", "code");
-    authUrl.searchParams.set("scope", "https://www.googleapis.com/auth/calendar.readonly");
+    authUrl.searchParams.set(
+      "scope",
+      "https://www.googleapis.com/auth/calendar.readonly https://www.googleapis.com/auth/calendar.events"
+    );
     authUrl.searchParams.set("access_type", "offline");
     authUrl.searchParams.set("prompt", "consent");
     authUrl.searchParams.set("state", state);
@@ -489,6 +517,141 @@ Deno.serve(async (req: Request) => {
     );
 
     return json({ ok: true, connectionId, syncedCount });
+  }
+
+  if (body.action === "set-sync-direction") {
+    if (!body.connectionId || !body.syncDirection) {
+      return json({ ok: false, error: "connectionId and syncDirection required" }, 400);
+    }
+    const { error: updErr } = await admin
+      .from("calendar_connections")
+      .update({ sync_direction: body.syncDirection })
+      .eq("id", body.connectionId)
+      .eq("user_id", user.id);
+    if (updErr) return json({ ok: false, error: updErr.message }, 500);
+    return json({ ok: true });
+  }
+
+  if (body.action === "push-block") {
+    if (!body.blockId) return json({ ok: false, error: "blockId required" }, 400);
+    const tokenInfo = await getValidGoogleToken(admin, user.id, clientId, clientSecret);
+    if (!tokenInfo) {
+      return json({ ok: false, error: "No active Google Calendar connection found." });
+    }
+
+    const { data: blockRow } = await admin
+      .from("time_blocks")
+      .select("id, external_event_id, external_connection_id, title, notes, start_at, end_at")
+      .eq("id", body.blockId)
+      .eq("user_id", user.id)
+      .maybeSingle();
+
+    let targetConn: { id: string; external_calendar_id: string } | null = null;
+    const preferredConnId = body.connectionId ?? (blockRow?.external_connection_id as string | null);
+
+    if (preferredConnId) {
+      const { data: c } = await admin
+        .from("calendar_connections")
+        .select("id, external_calendar_id")
+        .eq("id", preferredConnId)
+        .eq("user_id", user.id)
+        .eq("provider", "google")
+        .maybeSingle();
+      targetConn = c;
+    }
+    if (!targetConn) {
+      const { data: cList } = await admin
+        .from("calendar_connections")
+        .select("id, external_calendar_id, sync_direction")
+        .eq("user_id", user.id)
+        .eq("provider", "google")
+        .eq("is_enabled", true)
+        .order("created_at", { ascending: true });
+      const twoWay = (cList ?? []).find((c) => c.sync_direction === "two_way");
+      targetConn = twoWay ?? (cList ?? [])[0] ?? null;
+    }
+    if (!targetConn) {
+      return json({ ok: false, error: "Enable a Google Calendar first." });
+    }
+
+    const existingEventId = blockRow?.external_event_id as string | null | undefined;
+    const baseEventsUrl = `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(
+      targetConn.external_calendar_id
+    )}/events`;
+
+    if (body.deleteExternal) {
+      if (existingEventId) {
+        await fetch(`${baseEventsUrl}/${encodeURIComponent(existingEventId)}`, {
+          method: "DELETE",
+          headers: { Authorization: `Bearer ${tokenInfo.accessToken}` },
+        }).catch(() => {});
+        await admin
+          .from("time_blocks")
+          .update({ external_event_id: null, external_connection_id: null })
+          .eq("id", body.blockId)
+          .eq("user_id", user.id);
+      }
+      return json({ ok: true, deleted: true });
+    }
+
+    const summary = body.title || (blockRow?.title as string) || "Slate Focus Block";
+    const description = body.notes ?? (blockRow?.notes as string | null) ?? "Synced from Slate";
+    const startIso = body.startIso || (blockRow?.start_at as string);
+    const endIso = body.endIso || (blockRow?.end_at as string);
+    if (!startIso || !endIso) {
+      return json({ ok: false, error: "startIso and endIso are required." }, 400);
+    }
+
+    const eventPayload = {
+      summary,
+      description,
+      start: { dateTime: new Date(startIso).toISOString() },
+      end: { dateTime: new Date(endIso).toISOString() },
+    };
+
+    const gRes = await fetch(
+      existingEventId ? `${baseEventsUrl}/${encodeURIComponent(existingEventId)}` : baseEventsUrl,
+      {
+        method: existingEventId ? "PATCH" : "POST",
+        headers: {
+          Authorization: `Bearer ${tokenInfo.accessToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(eventPayload),
+      }
+    );
+
+    if (gRes.status === 403) {
+      return json({
+        ok: false,
+        needsReconnect: true,
+        error: "Click Reconnect Google once in Settings to grant event write permission.",
+      });
+    }
+    if (!gRes.ok) {
+      const errBody = await gRes.text().catch(() => "");
+      console.error("Google event push failed:", gRes.status, errBody);
+      return json({ ok: false, error: `Google Calendar rejected event (${gRes.status}).` }, 502);
+    }
+
+    const saved = (await gRes.json()) as { id: string };
+    await admin
+      .from("time_blocks")
+      .update({
+        external_event_id: saved.id,
+        external_connection_id: targetConn.id,
+      })
+      .eq("id", body.blockId)
+      .eq("user_id", user.id);
+
+    // Ensure duplicate copy is cleaned out of external_calendar_events if it existed
+    await admin
+      .from("external_calendar_events")
+      .delete()
+      .eq("connection_id", targetConn.id)
+      .eq("external_event_id", saved.id);
+
+    return json({ ok: true, externalEventId: saved.id, connectionId: targetConn.id });
   }
 
   if (body.action === "disconnect") {

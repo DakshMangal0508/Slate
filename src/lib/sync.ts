@@ -159,6 +159,8 @@ export function blockToRow(userId: string, b: TimeBlock): Record<string, unknown
     is_focus_block: b.isFocusBlock,
     is_completed: b.isCompleted,
     completed_at: b.completedAt ?? null,
+    external_event_id: b.externalEventId ?? null,
+    external_connection_id: b.externalConnectionId ?? null,
     created_at: b.createdAt,
     deleted_at: b.deletedAt ?? null,
   };
@@ -380,6 +382,8 @@ export async function pullAllRemoteState(
       isFocusBlock: Boolean(r.is_focus_block),
       isCompleted: Boolean(r.is_completed),
       completedAt: r.completed_at ?? undefined,
+      externalEventId: r.external_event_id ?? undefined,
+      externalConnectionId: r.external_connection_id ?? undefined,
       createdAt: r.created_at,
       updatedAt: r.updated_at,
     };
@@ -556,6 +560,7 @@ export async function pullCalendarData(userId: string): Promise<{
     provider: c.provider as 'google' | 'apple' | 'outlook' | 'ics',
     displayName: c.display_name ?? 'Calendar',
     color: c.color ?? '#38BDF8',
+    syncDirection: c.sync_direction === 'two_way' ? 'two_way' : 'read',
     lastSyncedAt: c.last_synced_at ?? null,
     isEnabled: Boolean(c.is_enabled),
   }));
@@ -615,13 +620,27 @@ export interface GoogleCalendarOption {
 }
 
 export async function invokeGoogleCalendarOAuth(payload: {
-  action: 'start' | 'sync' | 'disconnect' | 'list-calendars' | 'toggle-calendar';
+  action:
+    | 'start'
+    | 'sync'
+    | 'disconnect'
+    | 'list-calendars'
+    | 'toggle-calendar'
+    | 'set-sync-direction'
+    | 'push-block';
   redirectTo?: string;
   connectionId?: string;
   calendarId?: string;
   summary?: string;
   color?: string;
   enabled?: boolean;
+  syncDirection?: 'read' | 'two_way';
+  blockId?: string;
+  title?: string;
+  notes?: string;
+  startIso?: string;
+  endIso?: string;
+  deleteExternal?: boolean;
 }): Promise<{
   ok: boolean;
   configured?: boolean;
@@ -630,6 +649,8 @@ export async function invokeGoogleCalendarOAuth(payload: {
   syncedCount?: number;
   calendars?: GoogleCalendarOption[];
   connectionId?: string;
+  externalEventId?: string;
+  needsReconnect?: boolean;
   error?: string;
 }> {
   const client = getSupabaseClient();
@@ -646,6 +667,60 @@ export async function invokeGoogleCalendarOAuth(payload: {
     syncedCount?: number;
     calendars?: GoogleCalendarOption[];
     connectionId?: string;
+    externalEventId?: string;
+    needsReconnect?: boolean;
+    error?: string;
+  };
+}
+
+export async function invokeOutlookCalendarOAuth(payload: {
+  action:
+    | 'start'
+    | 'sync'
+    | 'disconnect'
+    | 'list-calendars'
+    | 'toggle-calendar'
+    | 'set-sync-direction'
+    | 'push-block';
+  redirectTo?: string;
+  connectionId?: string;
+  calendarId?: string;
+  summary?: string;
+  color?: string;
+  enabled?: boolean;
+  syncDirection?: 'read' | 'two_way';
+  blockId?: string;
+  title?: string;
+  notes?: string;
+  startIso?: string;
+  endIso?: string;
+  deleteExternal?: boolean;
+}): Promise<{
+  ok: boolean;
+  configured?: boolean;
+  url?: string;
+  callbackUrl?: string;
+  syncedCount?: number;
+  calendars?: GoogleCalendarOption[];
+  connectionId?: string;
+  externalEventId?: string;
+  error?: string;
+}> {
+  const client = getSupabaseClient();
+  if (!client) return { ok: false, error: 'Supabase not configured.' };
+  const { data, error } = await client.functions.invoke('outlook-calendar-oauth', {
+    body: payload,
+  });
+  if (error) return { ok: false, error: error.message };
+  return data as {
+    ok: boolean;
+    configured?: boolean;
+    url?: string;
+    callbackUrl?: string;
+    syncedCount?: number;
+    calendars?: GoogleCalendarOption[];
+    connectionId?: string;
+    externalEventId?: string;
     error?: string;
   };
 }
