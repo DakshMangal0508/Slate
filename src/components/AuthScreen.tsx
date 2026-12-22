@@ -365,7 +365,7 @@ export function AuthScreen({
                   key={`hero-logo-${mode}`}
                   size={210}
                   inkColor={pal.lightText}
-                  motionMode="loading"
+                  motionMode="blueprint"
                 />
               </motion.div>
 
@@ -437,7 +437,7 @@ export function AuthScreen({
                       key={`mobile-hero-logo-${mode}`}
                       size={108}
                       inkColor={pal.lightText}
-                      motionMode="loading"
+                      motionMode="blueprint"
                     />
                   </motion.div>
                   <h2
