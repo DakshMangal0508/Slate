@@ -74,7 +74,14 @@ function parseLegalPath(pathname: string): 'privacy' | 'terms' | 'contact' | nul
 }
 import { applyTheme, getThemeDef } from './lib/themes';
 import { applyFontPairing } from './lib/fonts';
-import { getPlatformInfo, type PlatformInfo } from './platform/bridge';
+import {
+  getPlatformInfo,
+  isTauri,
+  listenDesktopOAuthCallback,
+  openExternalUrl,
+  startDesktopOAuthLoopback,
+  type PlatformInfo,
+} from './platform/bridge';
 import type {
   AuthUser,
   Book,
@@ -266,6 +273,49 @@ export function App() {
     params.delete('calendar');
     const clean = params.toString();
     window.history.replaceState({}, '', `${window.location.pathname}${clean ? `?${clean}` : ''}`);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Handle desktop Tauri system-browser OAuth loopback callbacks
+  useEffect(() => {
+    if (!isTauri()) return;
+    let dispose: (() => void) | undefined;
+    listenDesktopOAuthCallback((calStatus) => {
+      if (calStatus === 'connected') {
+        snd('streak');
+        setActiveView('settings');
+        showToast('Google Calendar connected');
+      } else if (calStatus === 'cancelled') {
+        showToast('Google Calendar sign-in cancelled');
+      } else if (calStatus === 'error') {
+        showToast('Could not connect Google Calendar');
+      } else if (calStatus === 'outlook-connected') {
+        snd('streak');
+        setActiveView('settings');
+        showToast('Microsoft Outlook connected');
+      } else if (calStatus === 'outlook-cancelled') {
+        showToast('Microsoft Outlook sign-in cancelled');
+      } else if (calStatus === 'outlook-error') {
+        showToast('Could not connect Microsoft Outlook');
+      }
+      const userId = stateRef.current.authUser?.id;
+      if (userId && stateRef.current.authUser?.mode === 'supabase') {
+        pullCalendarData(userId)
+          .then((cal) => {
+            setState((prev) => ({
+              ...prev,
+              calendarConnections: cal.connections,
+              externalEvents: cal.events,
+            }));
+          })
+          .catch(() => {});
+      }
+    }).then((unlisten) => {
+      dispose = unlisten;
+    });
+    return () => {
+      dispose?.();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -1532,12 +1582,26 @@ export function App() {
     if (state.authUser?.mode !== 'supabase') {
       return { error: 'Sign in with your Supabase account first.' };
     }
+    let redirectTo = window.location.origin;
+    if (isTauri()) {
+      try {
+        const loopback = await startDesktopOAuthLoopback();
+        redirectTo = loopback.redirectUrl;
+      } catch (err) {
+        return { error: err instanceof Error ? err.message : 'Could not start desktop OAuth listener.' };
+      }
+    }
     const res = await invokeGoogleCalendarOAuth({
       action: 'start',
-      redirectTo: window.location.origin,
+      redirectTo,
     });
     if (res.ok && res.url) {
-      window.location.href = res.url;
+      if (isTauri()) {
+        await openExternalUrl(res.url);
+        showToast('Complete Google sign-in in your browser...');
+      } else {
+        window.location.href = res.url;
+      }
       return {};
     }
     return {
@@ -1590,12 +1654,26 @@ export function App() {
     if (state.authUser?.mode !== 'supabase') {
       return { error: 'Sign in with your Supabase account first.' };
     }
+    let redirectTo = window.location.origin;
+    if (isTauri()) {
+      try {
+        const loopback = await startDesktopOAuthLoopback();
+        redirectTo = loopback.redirectUrl;
+      } catch (err) {
+        return { error: err instanceof Error ? err.message : 'Could not start desktop OAuth listener.' };
+      }
+    }
     const res = await invokeOutlookCalendarOAuth({
       action: 'start',
-      redirectTo: window.location.origin,
+      redirectTo,
     });
     if (res.ok && res.url) {
-      window.location.href = res.url;
+      if (isTauri()) {
+        await openExternalUrl(res.url);
+        showToast('Complete Microsoft sign-in in your browser...');
+      } else {
+        window.location.href = res.url;
+      }
       return {};
     }
     return {

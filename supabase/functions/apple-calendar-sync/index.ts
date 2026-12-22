@@ -359,11 +359,10 @@ Deno.serve(async (req: Request) => {
 
   let syncedCount = 0;
   for (const conn of conns ?? []) {
-    const { data: tok } = await admin
-      .from("calendar_tokens")
-      .select("caldav_username, caldav_password")
-      .eq("connection_id", conn.id)
-      .maybeSingle();
+    const { data: tokRows } = await admin.rpc("get_decrypted_calendar_token_by_connection", {
+      p_connection_id: conn.id,
+    });
+    const tok = Array.isArray(tokRows) ? tokRows[0] : tokRows;
     if (!tok?.caldav_username || !tok?.caldav_password) continue;
 
     const events = await fetchIcloudEvents(

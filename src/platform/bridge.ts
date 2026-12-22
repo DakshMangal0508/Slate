@@ -30,6 +30,31 @@ export async function getPlatformInfo(): Promise<PlatformInfo> {
   };
 }
 
+export async function startDesktopOAuthLoopback(): Promise<{ port: number; redirectUrl: string }> {
+  const { invoke } = await import('@tauri-apps/api/core');
+  return invoke<{ port: number; redirectUrl: string }>('start_oauth_loopback');
+}
+
+export async function openExternalUrl(url: string): Promise<void> {
+  if (isTauri()) {
+    const { invoke } = await import('@tauri-apps/api/core');
+    await invoke('open_external_url', { url });
+    return;
+  }
+  window.open(url, '_blank', 'noopener,noreferrer');
+}
+
+export async function listenDesktopOAuthCallback(
+  handler: (status: string) => void
+): Promise<() => void> {
+  if (!isTauri()) return () => {};
+  const { listen } = await import('@tauri-apps/api/event');
+  const unlisten = await listen<{ status?: string }>('slate-oauth-callback', (event) => {
+    if (event.payload?.status) handler(event.payload.status);
+  });
+  return unlisten;
+}
+
 export async function sendDesktopNotification(title: string, body: string): Promise<void> {
   if (typeof Notification === 'undefined') return;
   if (Notification.permission === 'granted') {

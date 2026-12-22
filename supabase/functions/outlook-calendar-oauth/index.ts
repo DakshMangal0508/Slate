@@ -33,6 +33,19 @@ function validateRedirectUrl(raw?: string | null): string | null {
   if (!raw) return DEFAULT_ALLOWED_ORIGINS[0];
   try {
     const parsed = new URL(raw);
+    // Allow Tauri desktop ephemeral loopback OAuth callbacks (http://127.0.0.1:<port>/oauth-callback).
+    if (
+      parsed.protocol === "http:" &&
+      parsed.hostname === "127.0.0.1" &&
+      parsed.port &&
+      Number(parsed.port) >= 1024 &&
+      Number(parsed.port) <= 65535 &&
+      parsed.pathname === "/oauth-callback"
+    ) {
+      parsed.search = "";
+      parsed.hash = "";
+      return parsed.toString();
+    }
     const isLoopbackHttp =
       parsed.protocol === "http:" &&
       (parsed.hostname === "localhost" ||
@@ -206,16 +219,12 @@ async function getValidOutlookToken(
   clientSecret: string,
   tenantId: string
 ): Promise<{ accessToken: string; refreshToken: string | null; expiresAt: string | null } | null> {
-  const { data: tok } = await admin
-    .from("calendar_tokens")
-    .select("access_token, refresh_token, expires_at")
-    .eq("user_id", userId)
-    .eq("provider", "outlook")
-    .order("updated_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-
-  if (!tok) return null;
+  const { data: tokRows, error: tokErr } = await admin.rpc("get_decrypted_calendar_token", {
+    p_user_id: userId,
+    p_provider: "outlook",
+  });
+  const tok = Array.isArray(tokRows) ? tokRows[0] : tokRows;
+  if (tokErr || !tok) return null;
   let accessToken = (tok.access_token as string | null) ?? null;
   let refreshToken = (tok.refresh_token as string | null) ?? null;
   let expiresAt = (tok.expires_at as string | null) ?? null;
