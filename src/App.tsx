@@ -1,23 +1,16 @@
 import { AnimatePresence, motion } from 'motion/react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { AuthScreen } from './components/AuthScreen';
-import { BookshelfView } from './components/BookshelfView';
 import { CloseDayModal } from './components/CloseDayModal';
-import { FocusMapView } from './components/FocusMapView';
 import { FocusTimerOverlay } from './components/FocusTimerOverlay';
-import { HabitsStreaksView } from './components/HabitsStreaksView';
-import { JournalView } from './components/JournalView';
 import { SkeletonHandoff } from './components/MicroInteractions';
-import { NotesView } from './components/NotesView';
 import { OnboardingFlow } from './components/OnboardingFlow';
 import { QuickCaptureModal } from './components/QuickCaptureModal';
-import { SettingsView } from './components/SettingsView';
 import { ShaderBackdrop } from './components/ShaderBackdrop';
+import { ShortcutsModal } from './components/ShortcutsModal';
 import { SundayResetModal } from './components/SundayResetModal';
-import { TemplatesView } from './components/TemplatesView';
 import { TodayView } from './components/TodayView';
 import { TopNavBar } from './components/TopNavBar';
-import { WeekView } from './components/WeekView';
 import { createId, getLogicalDate } from './lib/date';
 import { parseLocalIcsFile } from './lib/ics';
 import { playSound } from './lib/sounds';
@@ -25,8 +18,10 @@ import { buildEmptyState, buildSeedState, loadState, saveState } from './lib/sto
 import { computeAllStreaks, getDayPillarStatus } from './lib/streaks';
 import { getSupabaseClient, isSupabaseConfigured } from './lib/supabase';
 import {
+  type GoogleCalendarOption,
   invokeAppleCalendarSync,
   invokeCalendarSync,
+  invokeDeleteAccount,
   invokeGoogleCalendarOAuth,
   pullAllRemoteState,
   pullCalendarData,
@@ -34,6 +29,31 @@ import {
   pushRemoteProfile,
   subscribeToUserChanges,
 } from './lib/sync';
+
+const WeekView = lazy(() =>
+  import('./components/WeekView').then((m) => ({ default: m.WeekView }))
+);
+const FocusMapView = lazy(() =>
+  import('./components/FocusMapView').then((m) => ({ default: m.FocusMapView }))
+);
+const HabitsStreaksView = lazy(() =>
+  import('./components/HabitsStreaksView').then((m) => ({ default: m.HabitsStreaksView }))
+);
+const JournalView = lazy(() =>
+  import('./components/JournalView').then((m) => ({ default: m.JournalView }))
+);
+const NotesView = lazy(() =>
+  import('./components/NotesView').then((m) => ({ default: m.NotesView }))
+);
+const BookshelfView = lazy(() =>
+  import('./components/BookshelfView').then((m) => ({ default: m.BookshelfView }))
+);
+const TemplatesView = lazy(() =>
+  import('./components/TemplatesView').then((m) => ({ default: m.TemplatesView }))
+);
+const SettingsView = lazy(() =>
+  import('./components/SettingsView').then((m) => ({ default: m.SettingsView }))
+);
 import { applyTheme, getThemeDef } from './lib/themes';
 import { getPlatformInfo, type PlatformInfo } from './platform/bridge';
 import type {
@@ -82,6 +102,7 @@ export function App() {
   const [closeDayOpen, setCloseDayOpen] = useState(false);
   const [sundayResetOpen, setSundayResetOpen] = useState(false);
   const [quickCaptureOpen, setQuickCaptureOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [showAuthScreen, setShowAuthScreen] = useState(() => !loadState().authUser);
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [focusSession, setFocusSession] = useState<{
@@ -196,8 +217,16 @@ export function App() {
         applyingRemoteRef.current = false;
       }, 150);
     });
+    const { data: authSub } = client.auth.onAuthStateChange((event) => {
+      if (event === 'PASSWORD_RECOVERY') {
+        setShowAuthScreen(false);
+        setActiveView('settings');
+        showToast('Recovery link verified — open Manage account to set a new password');
+      }
+    });
     return () => {
       active = false;
+      authSub.subscription.unsubscribe();
     };
   }, []);
 
@@ -242,18 +271,68 @@ export function App() {
   }, [state]);
 
   useEffect(() => {
+    const viewByDigit: Record<string, NavView> = {
+      '1': 'today',
+      '2': 'week',
+      '3': 'focus-map',
+      '4': 'habits',
+      '5': 'journal',
+      '6': 'shelf',
+      '7': 'notes',
+      '8': 'templates',
+      '9': 'settings',
+    };
+
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setQuickCaptureOpen((open) => !open);
-      } else if (e.key === 'Escape') {
+        return;
+      }
+      if (e.key === 'Escape') {
         setQuickCaptureOpen(false);
         setCloseDayOpen(false);
+        setSundayResetOpen(false);
+        setShortcutsOpen(false);
+        return;
+      }
+
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName?.toLowerCase();
+      if (
+        tag === 'input' ||
+        tag === 'textarea' ||
+        tag === 'select' ||
+        target?.isContentEditable
+      ) {
+        return;
+      }
+      if (showAuthScreen || showOnboarding) return;
+
+      if (e.key === '?') {
+        e.preventDefault();
+        setShortcutsOpen((open) => !open);
+      } else if (viewByDigit[e.key]) {
+        e.preventDefault();
+        setActiveView(viewByDigit[e.key]);
+      } else if (e.key.toLowerCase() === 't') {
+        setSelectedDate(logicalToday);
+        setActiveView('today');
+      } else if (e.key.toLowerCase() === 'f') {
+        setFocusSession({
+          open: true,
+          minimized: false,
+          title: 'Deep Work Sprint',
+          minutes: 25,
+        });
+      } else if (e.key.toLowerCase() === 'c') {
+        setCloseDayOpen(true);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+  }, [logicalToday, showAuthScreen, showOnboarding]);
 
   const streaks = useMemo(
     () => computeAllStreaks(state, logicalToday),
@@ -370,6 +449,94 @@ export function App() {
     setState((prev) => ({
       ...prev,
       tasks: prev.tasks.map((t) => (t.id === id ? { ...t, deletedAt: now } : t)),
+    }));
+  };
+
+  const addSubtask = (taskId: string, title: string) => {
+    const now = new Date().toISOString();
+    snd('tick');
+    setState((prev) => ({
+      ...prev,
+      tasks: prev.tasks.map((t) =>
+        t.id === taskId
+          ? {
+              ...t,
+              subtasks: [...(t.subtasks ?? []), { id: createId(), title, done: false }],
+              updatedAt: now,
+            }
+          : t
+      ),
+    }));
+  };
+
+  const toggleSubtask = (taskId: string, subtaskId: string) => {
+    const now = new Date().toISOString();
+    snd('tick');
+    setState((prev) => ({
+      ...prev,
+      tasks: prev.tasks.map((t) =>
+        t.id === taskId
+          ? {
+              ...t,
+              subtasks: (t.subtasks ?? []).map((st) =>
+                st.id === subtaskId ? { ...st, done: !st.done } : st
+              ),
+              updatedAt: now,
+            }
+          : t
+      ),
+    }));
+  };
+
+  const deleteSubtask = (taskId: string, subtaskId: string) => {
+    const now = new Date().toISOString();
+    setState((prev) => ({
+      ...prev,
+      tasks: prev.tasks.map((t) =>
+        t.id === taskId
+          ? {
+              ...t,
+              subtasks: (t.subtasks ?? []).filter((st) => st.id !== subtaskId),
+              updatedAt: now,
+            }
+          : t
+      ),
+    }));
+  };
+
+  const addTaskTag = (taskId: string, tag: string) => {
+    const now = new Date().toISOString();
+    setState((prev) => ({
+      ...prev,
+      tasks: prev.tasks.map((t) => {
+        if (t.id !== taskId) return t;
+        const current = t.tags ?? [];
+        if (current.includes(tag)) return t;
+        return { ...t, tags: [...current, tag], updatedAt: now };
+      }),
+    }));
+  };
+
+  const removeTaskTag = (taskId: string, tag: string) => {
+    const now = new Date().toISOString();
+    setState((prev) => ({
+      ...prev,
+      tasks: prev.tasks.map((t) =>
+        t.id === taskId
+          ? { ...t, tags: (t.tags ?? []).filter((x) => x !== tag), updatedAt: now }
+          : t
+      ),
+    }));
+  };
+
+  const reorderTasks = (orderedIds: string[]) => {
+    const now = new Date().toISOString();
+    const posMap = new Map(orderedIds.map((id, idx) => [id, idx]));
+    setState((prev) => ({
+      ...prev,
+      tasks: prev.tasks.map((t) =>
+        posMap.has(t.id) ? { ...t, position: posMap.get(t.id)!, updatedAt: now } : t
+      ),
     }));
   };
 
@@ -1058,6 +1225,29 @@ export function App() {
     setShowAuthScreen(true);
   };
 
+  const handleDeleteAccount = async (): Promise<string | null> => {
+    if (state.authUser?.mode === 'supabase') {
+      const res = await invokeDeleteAccount();
+      if (!res.ok) return res.error ?? 'Could not delete account.';
+      const client = getSupabaseClient();
+      if (client) {
+        await client.auth.signOut().catch(() => {});
+      }
+    }
+    try {
+      localStorage.removeItem('slate_state_v1');
+      localStorage.removeItem('dayframe_state_v2');
+    } catch {
+      // ignore storage errors
+    }
+    const fresh = buildSeedState();
+    setState({ ...fresh, authUser: null });
+    setShowOnboarding(false);
+    setShowAuthScreen(true);
+    showToast('Account deleted');
+    return null;
+  };
+
   const handleOnboardingComplete = (payload: {
     displayName: string;
     focusYearTitle: string;
@@ -1162,6 +1352,43 @@ export function App() {
       error: res.error ?? 'Could not start Google Calendar sign-in.',
       callbackUrl: res.callbackUrl,
     };
+  };
+
+  const handleListGoogleCalendars = async (): Promise<{
+    calendars?: GoogleCalendarOption[];
+    error?: string;
+  }> => {
+    if (state.authUser?.mode !== 'supabase') {
+      return { error: 'Sign in with your Supabase account first.' };
+    }
+    const res = await invokeGoogleCalendarOAuth({ action: 'list-calendars' });
+    if (!res.ok) return { error: res.error ?? 'Could not load Google calendars.' };
+    return { calendars: res.calendars ?? [] };
+  };
+
+  const handleToggleGoogleCalendar = async (
+    cal: GoogleCalendarOption,
+    enabled: boolean
+  ): Promise<string | null> => {
+    if (state.authUser?.mode !== 'supabase') {
+      return 'Sign in with your Supabase account first.';
+    }
+    const res = await invokeGoogleCalendarOAuth({
+      action: 'toggle-calendar',
+      calendarId: cal.id,
+      summary: cal.summary,
+      color: cal.backgroundColor,
+      enabled,
+    });
+    if (!res.ok) return res.error ?? 'Could not update calendar.';
+    const calData = await pullCalendarData(state.authUser.id);
+    setState((prev) => ({
+      ...prev,
+      calendarConnections: calData.connections,
+      externalEvents: calData.events,
+    }));
+    showToast(enabled ? `Synced ${cal.summary}` : `Hidden ${cal.summary}`);
+    return null;
   };
 
   const handleConnectAppleCalendar = async (
@@ -1370,6 +1597,7 @@ export function App() {
           })
         }
         onOpenSundayReset={() => setSundayResetOpen(true)}
+        onOpenShortcuts={() => setShortcutsOpen(true)}
         onJumpToday={() => {
           setSelectedDate(logicalToday);
           setActiveView('today');
@@ -1404,6 +1632,12 @@ export function App() {
                 onToggleTask={toggleTask}
                 onToggleTopThree={toggleTopThree}
                 onDeleteTask={deleteTask}
+                onAddSubtask={addSubtask}
+                onToggleSubtask={toggleSubtask}
+                onDeleteSubtask={deleteSubtask}
+                onAddTaskTag={addTaskTag}
+                onRemoveTaskTag={removeTaskTag}
+                onReorderTasks={reorderTasks}
                 onRolloverTasks={rolloverTasks}
                 onCreateBlock={createBlock}
                 onUpdateBlock={updateBlock}
@@ -1433,6 +1667,13 @@ export function App() {
               />
             )}
 
+            <Suspense
+              fallback={
+                <div className="bento-card flex h-64 items-center justify-center p-6 text-xs text-muted">
+                  Loading view...
+                </div>
+              }
+            >
             {activeView === 'week' && (
               <WeekView
                 state={state}
@@ -1527,8 +1768,11 @@ export function App() {
                   setShowOnboarding(true);
                 }}
                 onSignOut={handleSignOut}
+                onDeleteAccount={handleDeleteAccount}
                 onSyncNow={handleSyncNow}
                 onStartGoogleOAuth={handleStartGoogleOAuth}
+                onListGoogleCalendars={handleListGoogleCalendars}
+                onToggleGoogleCalendar={handleToggleGoogleCalendar}
                 onConnectAppleCalendar={handleConnectAppleCalendar}
                 onConnectCalendarUrl={handleConnectCalendarUrl}
                 onSyncCalendars={handleSyncCalendars}
@@ -1537,6 +1781,7 @@ export function App() {
                 onResetDemoData={resetDemoData}
               />
             )}
+            </Suspense>
             </div>
           </SkeletonHandoff>
         </div>
@@ -1564,6 +1809,8 @@ export function App() {
         onAddNote={(body) => addQuickNote('', body)}
         onAddWater={(ml) => addWater(ml, logicalToday)}
       />
+
+      <ShortcutsModal open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
 
       <SundayResetModal
         open={sundayResetOpen}

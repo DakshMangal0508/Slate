@@ -1,4 +1,5 @@
 import {
+  AlertTriangle,
   Bell,
   Calendar,
   Check,
@@ -6,7 +7,9 @@ import {
   Cloud,
   Download,
   ExternalLink,
+  KeyRound,
   LogOut,
+  Mail,
   Palette,
   RefreshCw,
   RotateCcw,
@@ -19,7 +22,8 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import { exportAsJson, exportAsMarkdown } from '../lib/storage';
-import { isSupabaseConfigured } from '../lib/supabase';
+import { getSupabaseClient, isSupabaseConfigured } from '../lib/supabase';
+import type { GoogleCalendarOption } from '../lib/sync';
 import { getThemeDef, THEMES, type ThemeId } from '../lib/themes';
 import { sendDesktopNotification, type PlatformInfo } from '../platform/bridge';
 import type { PlannerState, Profile, ShaderVariant, WaterUnit } from '../types/planner';
@@ -38,8 +42,11 @@ interface SettingsViewProps {
   onUpdateProfile: (patch: Partial<Profile>) => void;
   onReplayOnboarding: () => void;
   onSignOut: () => void;
+  onDeleteAccount: () => Promise<string | null>;
   onSyncNow: () => void;
   onStartGoogleOAuth: () => Promise<{ error?: string; callbackUrl?: string }>;
+  onListGoogleCalendars: () => Promise<{ calendars?: GoogleCalendarOption[]; error?: string }>;
+  onToggleGoogleCalendar: (cal: GoogleCalendarOption, enabled: boolean) => Promise<string | null>;
   onConnectAppleCalendar: (
     appleId: string,
     appPassword: string,
@@ -68,8 +75,11 @@ export function SettingsView({
   onUpdateProfile,
   onReplayOnboarding,
   onSignOut,
+  onDeleteAccount,
   onSyncNow,
   onStartGoogleOAuth,
+  onListGoogleCalendars,
+  onToggleGoogleCalendar,
   onConnectAppleCalendar,
   onConnectCalendarUrl,
   onSyncCalendars,
@@ -89,7 +99,130 @@ export function SettingsView({
   const [appPassword, setAppPassword] = useState('');
   const [appleBusy, setAppleBusy] = useState(false);
   const [showAdvancedIcs, setShowAdvancedIcs] = useState(false);
+
+  // Google multi-calendar picker state
+  const [calPickerOpen, setCalPickerOpen] = useState(false);
+  const [googleCalOptions, setGoogleCalOptions] = useState<GoogleCalendarOption[]>([]);
+  const [calPickerLoading, setCalPickerLoading] = useState(false);
+  const [togglingCalId, setTogglingCalId] = useState<string | null>(null);
+
+  // Account management state
+  const [accountOpen, setAccountOpen] = useState(false);
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [newEmail, setNewEmail] = useState('');
+  const [deleteConfirmText, setDeleteConfirmText] = useState('');
+  const [acctBusy, setAcctBusy] = useState(false);
+  const [acctNotice, setAcctNotice] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+
   const isCloudSignedIn = state.authUser?.mode === 'supabase';
+  const hasGoogleConnection = state.calendarConnections.some((c) => c.provider === 'google');
+
+  const handleOpenCalPicker = async () => {
+    if (calPickerOpen) {
+      setCalPickerOpen(false);
+      return;
+    }
+    setCalError(null);
+    setCalPickerOpen(true);
+    setCalPickerLoading(true);
+    const res = await onListGoogleCalendars();
+    setCalPickerLoading(false);
+    if (res.error) setCalError(res.error);
+    if (res.calendars) setGoogleCalOptions(res.calendars);
+  };
+
+  const handleToggleGoogleCal = async (cal: GoogleCalendarOption, nextEnabled: boolean) => {
+    setCalError(null);
+    setTogglingCalId(cal.id);
+    const err = await onToggleGoogleCalendar(cal, nextEnabled);
+    setTogglingCalId(null);
+    if (err) {
+      setCalError(err);
+      return;
+    }
+    setGoogleCalOptions((prev) =>
+      prev.map((c) => (c.id === cal.id ? { ...c, connected: nextEnabled } : c))
+    );
+  };
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAcctNotice(null);
+    if (newPassword.length < 6) {
+      setAcctNotice({ kind: 'err', text: 'New password must be at least 6 characters.' });
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setAcctNotice({ kind: 'err', text: 'Passwords do not match.' });
+      return;
+    }
+    const client = getSupabaseClient();
+    if (!client) return;
+    setAcctBusy(true);
+    const { error } = await client.auth.updateUser({ password: newPassword });
+    setAcctBusy(false);
+    if (error) {
+      setAcctNotice({ kind: 'err', text: error.message });
+    } else {
+      setNewPassword('');
+      setConfirmPassword('');
+      setAcctNotice({ kind: 'ok', text: 'Password updated successfully.' });
+    }
+  };
+
+  const handleSendResetEmail = async () => {
+    const email = state.authUser?.email;
+    const client = getSupabaseClient();
+    if (!email || !client) return;
+    setAcctNotice(null);
+    setAcctBusy(true);
+    const { error } = await client.auth.resetPasswordForEmail(email, {
+      redirectTo: window.location.origin,
+    });
+    setAcctBusy(false);
+    if (error) setAcctNotice({ kind: 'err', text: error.message });
+    else setAcctNotice({ kind: 'ok', text: `Reset link sent to ${email}.` });
+  };
+
+  const handleUpdateEmail = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAcctNotice(null);
+    const trimmed = newEmail.trim().toLowerCase();
+    if (!trimmed || !trimmed.includes('@')) {
+      setAcctNotice({ kind: 'err', text: 'Enter a valid email address.' });
+      return;
+    }
+    const client = getSupabaseClient();
+    if (!client) return;
+    setAcctBusy(true);
+    const { error } = await client.auth.updateUser(
+      { email: trimmed },
+      { emailRedirectTo: window.location.origin }
+    );
+    setAcctBusy(false);
+    if (error) {
+      setAcctNotice({ kind: 'err', text: error.message });
+    } else {
+      setNewEmail('');
+      setAcctNotice({
+        kind: 'ok',
+        text: 'Confirmation sent. Verify the link in your inbox to finish changing your email.',
+      });
+    }
+  };
+
+  const handleConfirmDeleteAccount = async () => {
+    if (deleteConfirmText.trim().toUpperCase() !== 'DELETE') {
+      setAcctNotice({ kind: 'err', text: 'Type DELETE to unlock account deletion.' });
+      return;
+    }
+    setAcctNotice(null);
+    setAcctBusy(true);
+    const err = await onDeleteAccount();
+    setAcctBusy(false);
+    if (err) setAcctNotice({ kind: 'err', text: err });
+  };
 
   const handleGoogleOneClick = async () => {
     setCalError(null);
@@ -153,41 +286,177 @@ export function SettingsView({
       </header>
 
       {/* Account & Onboarding Card */}
-      <SpotlightCard className="flex flex-wrap items-center justify-between gap-4 p-5">
-        <div className="flex items-center gap-3.5">
-          <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-accent-soft text-accent">
-            <UserCheck className="h-5 w-5" />
+      <SpotlightCard className="space-y-4 p-5">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3.5">
+            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-accent-soft text-accent">
+              <UserCheck className="h-5 w-5" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="text-sm font-semibold text-text">
+                  {state.authUser?.displayName ?? profile.displayName}
+                </span>
+                <span className="rounded-full bg-surface-2/80 px-2 py-0.5 text-[10px] font-medium text-muted">
+                  {isCloudSignedIn ? 'Cloud' : 'Guest'}
+                </span>
+              </div>
+              <div className="text-xs text-muted">
+                {state.authUser?.email ?? 'Local session without cloud backup'}
+              </div>
+            </div>
           </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="text-sm font-semibold text-text">
-                {state.authUser?.displayName ?? profile.displayName}
-              </span>
-              <span className="rounded-full bg-surface-2/80 px-2 py-0.5 text-[10px] font-medium text-muted">
-                {isCloudSignedIn ? 'Cloud' : 'Guest'}
-              </span>
-            </div>
-            <div className="text-xs text-muted">
-              {state.authUser?.email ?? 'Local session without cloud backup'}
-            </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {state.authUser && (
+              <button
+                type="button"
+                onClick={() => {
+                  setAcctNotice(null);
+                  setAccountOpen((o) => !o);
+                }}
+                className="btn-ghost text-xs"
+              >
+                <KeyRound className="h-3.5 w-3.5" /> {accountOpen ? 'Hide security' : 'Manage account'}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onReplayOnboarding}
+              className="btn-ghost text-xs"
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5" /> Setup wizard
+            </button>
+            <button
+              type="button"
+              onClick={onSignOut}
+              className="btn-ghost text-xs text-danger hover:border-danger/45"
+            >
+              <LogOut className="h-3.5 w-3.5" /> {state.authUser ? 'Sign out' : 'Sign in'}
+            </button>
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={onReplayOnboarding}
-            className="btn-ghost text-xs"
-          >
-            <SlidersHorizontal className="h-3.5 w-3.5" /> Setup wizard
-          </button>
-          <button
-            type="button"
-            onClick={onSignOut}
-            className="btn-ghost text-xs text-danger hover:border-danger/45"
-          >
-            <LogOut className="h-3.5 w-3.5" /> {state.authUser ? 'Sign out' : 'Sign in'}
-          </button>
-        </div>
+
+        {accountOpen && state.authUser && (
+          <div className="space-y-4 border-t border-border/50 pt-4">
+            {acctNotice && (
+              <div
+                className={`rounded-xl border px-3 py-2 text-xs ${
+                  acctNotice.kind === 'ok'
+                    ? 'border-success/35 bg-success/10 text-success'
+                    : 'border-danger/35 bg-danger/10 text-danger'
+                }`}
+              >
+                {acctNotice.text}
+              </div>
+            )}
+
+            {isCloudSignedIn && (
+              <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                {/* Change / Reset Password */}
+                <form
+                  onSubmit={handleChangePassword}
+                  className="surface-well space-y-2.5 rounded-2xl p-4"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="flex items-center gap-1.5 text-xs font-semibold text-text">
+                      <KeyRound className="h-3.5 w-3.5 text-accent" /> Change password
+                    </span>
+                    <button
+                      type="button"
+                      disabled={acctBusy}
+                      onClick={handleSendResetEmail}
+                      className="text-[11px] font-medium text-accent hover:underline"
+                    >
+                      Send reset email
+                    </button>
+                  </div>
+                  <input
+                    type="password"
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    placeholder="New password (min 6 chars)"
+                    autoComplete="new-password"
+                    className="input-field text-xs"
+                  />
+                  <input
+                    type="password"
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    placeholder="Confirm new password"
+                    autoComplete="new-password"
+                    className="input-field text-xs"
+                  />
+                  <button
+                    type="submit"
+                    disabled={acctBusy || !newPassword}
+                    className="btn-primary text-xs"
+                  >
+                    Update password
+                  </button>
+                </form>
+
+                {/* Update Email */}
+                <form
+                  onSubmit={handleUpdateEmail}
+                  className="surface-well flex flex-col justify-between gap-2.5 rounded-2xl p-4"
+                >
+                  <div className="space-y-2">
+                    <span className="flex items-center gap-1.5 text-xs font-semibold text-text">
+                      <Mail className="h-3.5 w-3.5 text-water" /> Update email
+                    </span>
+                    <p className="text-[11px] text-muted">
+                      Current email: <strong className="text-text">{state.authUser.email}</strong>
+                    </p>
+                    <input
+                      type="email"
+                      value={newEmail}
+                      onChange={(e) => setNewEmail(e.target.value)}
+                      placeholder="new@example.com"
+                      autoComplete="email"
+                      className="input-field text-xs"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={acctBusy || !newEmail.trim()}
+                    className="btn-ghost w-fit text-xs"
+                  >
+                    Send verification link
+                  </button>
+                </form>
+              </div>
+            )}
+
+            {/* Danger Zone: Delete Account */}
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-danger/30 bg-danger/5 p-4">
+              <div className="space-y-0.5">
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-danger">
+                  <AlertTriangle className="h-3.5 w-3.5" /> Delete account
+                </div>
+                <p className="text-[11px] text-muted">
+                  Permanently deletes your Slate {isCloudSignedIn ? 'cloud account, tasks, calendar tokens, and synced data' : 'local workspace'}. Type <strong>DELETE</strong> then hold the button.
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <input
+                  value={deleteConfirmText}
+                  onChange={(e) => setDeleteConfirmText(e.target.value)}
+                  placeholder="Type DELETE"
+                  className="input-field w-28 py-1.5 text-xs"
+                />
+                <HoldToConfirmButton
+                  onConfirm={handleConfirmDeleteAccount}
+                  confirmLabel="Keep holding..."
+                  durationMs={1200}
+                  disabled={acctBusy || deleteConfirmText.trim().toUpperCase() !== 'DELETE'}
+                  className="inline-flex items-center gap-1 rounded-xl border border-danger/45 bg-danger/10 px-3 py-1.5 text-xs font-semibold text-danger transition hover:bg-danger/20 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <Trash2 className="h-3.5 w-3.5" /> Hold to delete
+                </HoldToConfirmButton>
+              </div>
+            </div>
+          </div>
+        )}
       </SpotlightCard>
 
       {/* Live Paper Shader Theme Gallery */}
@@ -570,15 +839,31 @@ export function SettingsView({
                 One-click sign-in with your Google account. Refresh tokens stay server-side in Supabase.
               </p>
             </div>
-            <button
-              type="button"
-              onClick={handleGoogleOneClick}
-              disabled={!isCloudSignedIn || calBusy}
-              className="btn-primary w-full text-xs"
-            >
-              <Calendar className="h-3.5 w-3.5" />
-              {calBusy ? 'Starting Google sign-in...' : 'Connect Google Calendar'}
-            </button>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={handleGoogleOneClick}
+                disabled={!isCloudSignedIn || calBusy}
+                className="btn-primary flex-1 text-xs"
+              >
+                <Calendar className="h-3.5 w-3.5" />
+                {calBusy
+                  ? 'Starting...'
+                  : hasGoogleConnection
+                  ? 'Reconnect Google'
+                  : 'Connect Google Calendar'}
+              </button>
+              {hasGoogleConnection && (
+                <button
+                  type="button"
+                  onClick={handleOpenCalPicker}
+                  disabled={!isCloudSignedIn || calPickerLoading}
+                  className="btn-ghost shrink-0 text-xs"
+                >
+                  {calPickerOpen ? 'Hide calendars' : 'Manage calendars'}
+                </button>
+              )}
+            </div>
           </div>
 
           {/* Apple Calendar (iCloud CalDAV) */}
@@ -608,6 +893,54 @@ export function SettingsView({
             </button>
           </div>
         </div>
+
+        {/* Multi-calendar Google picker */}
+        {calPickerOpen && (
+          <div className="surface-well space-y-2.5 rounded-2xl border border-border/50 p-4">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold text-text">Google Calendars to sync</span>
+              {calPickerLoading && (
+                <span className="text-[11px] text-muted">Loading calendars...</span>
+              )}
+            </div>
+            {!calPickerLoading && googleCalOptions.length === 0 ? (
+              <p className="text-[11px] text-muted">
+                No calendars returned. Try clicking Reconnect Google above.
+              </p>
+            ) : (
+              <div className="space-y-1.5">
+                {googleCalOptions.map((cal) => (
+                  <div
+                    key={cal.id}
+                    className="flex items-center justify-between gap-3 rounded-xl border border-border/50 bg-bg/50 px-3 py-2 text-xs"
+                  >
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <span
+                        className="h-2.5 w-2.5 shrink-0 rounded-full"
+                        style={{ backgroundColor: cal.backgroundColor }}
+                      />
+                      <span className="truncate font-medium text-text">{cal.summary}</span>
+                      {cal.primary && (
+                        <span className="shrink-0 rounded-full bg-accent-soft px-1.5 py-0.5 text-[9px] font-semibold text-accent">
+                          Primary
+                        </span>
+                      )}
+                    </div>
+                    <SquashToggle
+                      checked={cal.connected}
+                      onChange={(next) => {
+                        if (togglingCalId === cal.id) return;
+                        handleToggleGoogleCal(cal, next);
+                      }}
+                      label={`Toggle ${cal.summary}`}
+                      size="sm"
+                    />
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Apple Calendar compact CalDAV form */}
         {appleOpen && (
@@ -692,7 +1025,14 @@ export function SettingsView({
                       style={{ backgroundColor: conn.color }}
                     />
                     <div>
-                      <div className="font-semibold text-text">{conn.displayName}</div>
+                      <div className="flex items-center gap-2">
+                        <span className="font-semibold text-text">{conn.displayName}</span>
+                        {!conn.isEnabled && (
+                          <span className="rounded-full bg-surface-2 px-1.5 py-0.5 text-[9px] font-medium text-muted">
+                            Hidden
+                          </span>
+                        )}
+                      </div>
                       <div className="text-[10px] text-muted">
                         {conn.provider.toUpperCase()} — {eventCount} events
                         {conn.lastSyncedAt

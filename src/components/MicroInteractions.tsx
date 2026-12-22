@@ -77,6 +77,7 @@ export function HoldToConfirmButton({
   className = '',
   fillClass = 'bg-danger/30',
   title,
+  disabled = false,
 }: {
   children: ReactNode;
   confirmLabel?: string;
@@ -85,6 +86,7 @@ export function HoldToConfirmButton({
   className?: string;
   fillClass?: string;
   title?: string;
+  disabled?: boolean;
 }) {
   const [holding, setHolding] = useState(false);
   const [progress, setProgress] = useState(0);
@@ -100,7 +102,7 @@ export function HoldToConfirmButton({
   };
 
   const start = () => {
-    if (confirmed) return;
+    if (confirmed || disabled) return;
     setHolding(true);
     startRef.current = performance.now();
     const tick = (now: number) => {
@@ -128,12 +130,13 @@ export function HoldToConfirmButton({
   return (
     <motion.button
       type="button"
+      disabled={disabled}
       title={title ?? 'Press and hold to confirm'}
       onPointerDown={start}
       onPointerUp={stop}
       onPointerLeave={stop}
       onPointerCancel={stop}
-      whileTap={{ scale: 0.96 }}
+      whileTap={disabled ? undefined : { scale: 0.96 }}
       className={`relative select-none overflow-hidden ${className}`}
     >
       <span

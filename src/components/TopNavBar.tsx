@@ -4,6 +4,7 @@ import {
   CalendarDays,
   Compass,
   Flame,
+  Keyboard,
   LayoutGrid,
   MoonStar,
   MoreHorizontal,
@@ -29,6 +30,7 @@ interface TopNavBarProps {
   onOpenCloseDay: () => void;
   onOpenFocusTimer: () => void;
   onOpenSundayReset: () => void;
+  onOpenShortcuts: () => void;
   onJumpToday: () => void;
   dayClosedStreak: number;
 }
@@ -59,6 +61,7 @@ export function TopNavBar({
   onOpenCloseDay,
   onOpenFocusTimer,
   onOpenSundayReset,
+  onOpenShortcuts,
   onJumpToday,
   dayClosedStreak,
 }: TopNavBarProps) {
@@ -168,6 +171,7 @@ export function TopNavBar({
               { label: 'Jump to Today', icon: <CalendarDays className="h-3.5 w-3.5 text-accent" />, onClick: onJumpToday },
               { label: 'Close Day', icon: <MoonStar className="h-3.5 w-3.5 text-water" />, onClick: onOpenCloseDay },
               { label: 'Quick Capture', icon: <Zap className="h-3.5 w-3.5 text-accent" />, hint: '⌘K', onClick: onOpenQuickCapture },
+              { label: 'Keyboard shortcuts', icon: <Keyboard className="h-3.5 w-3.5 text-muted" />, hint: '?', onClick: onOpenShortcuts },
               { label: 'Settings', icon: <Settings className="h-3.5 w-3.5 text-muted" />, onClick: () => onSelectView('settings') },
             ]}
           />

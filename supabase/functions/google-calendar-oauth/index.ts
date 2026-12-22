@@ -80,6 +80,74 @@ async function fetchAndStoreGoogleEvents(
   return rows.length;
 }
 
+async function refreshGoogleToken(
+  admin: ReturnType<typeof createClient>,
+  userId: string,
+  refreshToken: string,
+  clientId: string,
+  clientSecret: string
+): Promise<{ accessToken: string; expiresAt: string } | null> {
+  const refRes = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      client_id: clientId,
+      client_secret: clientSecret,
+      refresh_token: refreshToken,
+      grant_type: "refresh_token",
+    }),
+  });
+  if (!refRes.ok) {
+    const errBody = await refRes.text().catch(() => "");
+    console.error("Google token refresh failed:", refRes.status, errBody);
+    return null;
+  }
+  const refreshed = (await refRes.json()) as { access_token: string; expires_in?: number };
+  const expiresAt = new Date(Date.now() + (refreshed.expires_in ?? 3600) * 1000).toISOString();
+  await admin
+    .from("calendar_tokens")
+    .update({
+      access_token: refreshed.access_token,
+      expires_at: expiresAt,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("user_id", userId)
+    .eq("provider", "google");
+  return { accessToken: refreshed.access_token, expiresAt };
+}
+
+async function getValidGoogleToken(
+  admin: ReturnType<typeof createClient>,
+  userId: string,
+  clientId: string,
+  clientSecret: string
+): Promise<{ accessToken: string; refreshToken: string | null; expiresAt: string | null } | null> {
+  const { data: tok } = await admin
+    .from("calendar_tokens")
+    .select("access_token, refresh_token, expires_at")
+    .eq("user_id", userId)
+    .eq("provider", "google")
+    .order("updated_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  if (!tok) return null;
+  let accessToken = (tok.access_token as string | null) ?? null;
+  let expiresAt = (tok.expires_at as string | null) ?? null;
+  const refreshToken = (tok.refresh_token as string | null) ?? null;
+  const isExpired = !expiresAt || new Date(expiresAt).getTime() < Date.now() + 60_000;
+
+  if (isExpired && refreshToken && clientId && clientSecret) {
+    const refreshed = await refreshGoogleToken(admin, userId, refreshToken, clientId, clientSecret);
+    if (refreshed) {
+      accessToken = refreshed.accessToken;
+      expiresAt = refreshed.expiresAt;
+    }
+  }
+  if (!accessToken) return null;
+  return { accessToken, refreshToken, expiresAt };
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS_HEADERS });
 
@@ -223,9 +291,13 @@ Deno.serve(async (req: Request) => {
   if (authError || !user) return json({ error: "Unauthorized" }, 401);
 
   const body = (await req.json().catch(() => ({}))) as {
-    action?: "start" | "sync" | "disconnect";
+    action?: "start" | "sync" | "disconnect" | "list-calendars" | "toggle-calendar";
     redirectTo?: string;
     connectionId?: string;
+    calendarId?: string;
+    summary?: string;
+    color?: string;
+    enabled?: boolean;
   };
 
   if (body.action === "start") {
@@ -262,6 +334,163 @@ Deno.serve(async (req: Request) => {
     return json({ ok: true, configured: true, url: authUrl.toString() });
   }
 
+  if (body.action === "list-calendars") {
+    const tokenInfo = await getValidGoogleToken(admin, user.id, clientId, clientSecret);
+    if (!tokenInfo) {
+      return json({
+        ok: false,
+        error: "No active Google Calendar token found. Reconnect Google Calendar first.",
+      });
+    }
+
+    const calListRes = await fetch("https://www.googleapis.com/calendar/v3/users/me/calendarList", {
+      headers: { Authorization: `Bearer ${tokenInfo.accessToken}` },
+    });
+    if (!calListRes.ok) {
+      const errBody = await calListRes.text().catch(() => "");
+      console.error("Failed to list Google calendars:", calListRes.status, errBody);
+      return json({ ok: false, error: "Could not load your Google calendars." }, 502);
+    }
+
+    const calList = (await calListRes.json()) as {
+      items?: Array<{
+        id: string;
+        summary?: string;
+        summaryOverride?: string;
+        backgroundColor?: string;
+        primary?: boolean;
+        accessRole?: string;
+      }>;
+    };
+
+    const { data: existingConns } = await admin
+      .from("calendar_connections")
+      .select("id, external_calendar_id, is_enabled")
+      .eq("user_id", user.id)
+      .eq("provider", "google");
+
+    const connByCalId = new Map<string, { id: string; isEnabled: boolean }>();
+    for (const c of existingConns ?? []) {
+      connByCalId.set(c.external_calendar_id, { id: c.id, isEnabled: Boolean(c.is_enabled) });
+    }
+
+    const calendars = (calList.items ?? []).map((cal) => {
+      const match = connByCalId.get(cal.id);
+      return {
+        id: cal.id,
+        summary: cal.summaryOverride || cal.summary || cal.id,
+        backgroundColor: cal.backgroundColor || "#38BDF8",
+        primary: Boolean(cal.primary),
+        accessRole: cal.accessRole || "reader",
+        connected: Boolean(match?.isEnabled),
+        connectionId: match?.id ?? null,
+      };
+    });
+
+    calendars.sort((a, b) => {
+      if (a.primary !== b.primary) return a.primary ? -1 : 1;
+      return a.summary.localeCompare(b.summary);
+    });
+
+    return json({ ok: true, calendars });
+  }
+
+  if (body.action === "toggle-calendar") {
+    if (!body.calendarId) return json({ ok: false, error: "calendarId required" }, 400);
+    const enabled = Boolean(body.enabled);
+
+    const { data: allGoogleConns } = await admin
+      .from("calendar_connections")
+      .select("id, external_calendar_id, is_enabled")
+      .eq("user_id", user.id)
+      .eq("provider", "google");
+
+    const existing = (allGoogleConns ?? []).find(
+      (c) => c.external_calendar_id === body.calendarId
+    );
+
+    if (!enabled) {
+      if (!existing) return json({ ok: true, syncedCount: 0 });
+      // Keep the last Google connection row disabled instead of deleting so the OAuth token stays intact.
+      if ((allGoogleConns ?? []).length <= 1) {
+        await admin
+          .from("calendar_connections")
+          .update({ is_enabled: false })
+          .eq("id", existing.id)
+          .eq("user_id", user.id);
+      } else {
+        await admin
+          .from("calendar_connections")
+          .delete()
+          .eq("id", existing.id)
+          .eq("user_id", user.id);
+      }
+      return json({ ok: true, syncedCount: 0 });
+    }
+
+    const tokenInfo = await getValidGoogleToken(admin, user.id, clientId, clientSecret);
+    if (!tokenInfo) {
+      return json({
+        ok: false,
+        error: "No active Google Calendar token found. Reconnect Google Calendar first.",
+      });
+    }
+
+    let connectionId = existing?.id as string | undefined;
+    if (connectionId) {
+      await admin
+        .from("calendar_connections")
+        .update({
+          is_enabled: true,
+          display_name: body.summary || "Google Calendar",
+          color: body.color || "#38BDF8",
+          last_synced_at: new Date().toISOString(),
+        })
+        .eq("id", connectionId)
+        .eq("user_id", user.id);
+    } else {
+      const { data: inserted, error: insErr } = await admin
+        .from("calendar_connections")
+        .insert({
+          user_id: user.id,
+          provider: "google",
+          external_calendar_id: body.calendarId,
+          display_name: body.summary || "Google Calendar",
+          color: body.color || "#38BDF8",
+          sync_direction: "read",
+          last_synced_at: new Date().toISOString(),
+          is_enabled: true,
+        })
+        .select("id")
+        .single();
+      if (insErr || !inserted) {
+        console.error("Failed to connect secondary Google calendar:", insErr?.message);
+        return json({ ok: false, error: insErr?.message ?? "Failed to add calendar." }, 500);
+      }
+      connectionId = inserted.id;
+    }
+
+    await admin.from("calendar_tokens").upsert({
+      connection_id: connectionId,
+      user_id: user.id,
+      provider: "google",
+      access_token: tokenInfo.accessToken,
+      refresh_token: tokenInfo.refreshToken,
+      expires_at: tokenInfo.expiresAt,
+      updated_at: new Date().toISOString(),
+    });
+
+    const syncedCount = await fetchAndStoreGoogleEvents(
+      admin,
+      user.id,
+      connectionId,
+      body.calendarId,
+      tokenInfo.accessToken
+    );
+
+    return json({ ok: true, connectionId, syncedCount });
+  }
+
   if (body.action === "disconnect") {
     if (!body.connectionId) return json({ error: "connectionId required" }, 400);
     await admin
@@ -281,49 +510,18 @@ Deno.serve(async (req: Request) => {
     .eq("is_enabled", true);
 
   let syncedCount = 0;
+  const tokenInfo = await getValidGoogleToken(admin, user.id, clientId, clientSecret);
+  if (!tokenInfo) {
+    return json({ ok: true, syncedCount: 0 });
+  }
+
   for (const conn of conns ?? []) {
-    const { data: tok } = await admin
-      .from("calendar_tokens")
-      .select("access_token, refresh_token, expires_at")
-      .eq("connection_id", conn.id)
-      .maybeSingle();
-    if (!tok) continue;
-
-    let accessToken = tok.access_token as string | null;
-    const isExpired = !tok.expires_at || new Date(tok.expires_at).getTime() < Date.now() + 60_000;
-
-    if (isExpired && tok.refresh_token && clientId && clientSecret) {
-      const refRes = await fetch("https://oauth2.googleapis.com/token", {
-        method: "POST",
-        headers: { "Content-Type": "application/x-www-form-urlencoded" },
-        body: new URLSearchParams({
-          client_id: clientId,
-          client_secret: clientSecret,
-          refresh_token: tok.refresh_token,
-          grant_type: "refresh_token",
-        }),
-      });
-      if (refRes.ok) {
-        const refreshed = (await refRes.json()) as { access_token: string; expires_in?: number };
-        accessToken = refreshed.access_token;
-        await admin
-          .from("calendar_tokens")
-          .update({
-            access_token: accessToken,
-            expires_at: new Date(Date.now() + (refreshed.expires_in ?? 3600) * 1000).toISOString(),
-            updated_at: new Date().toISOString(),
-          })
-          .eq("connection_id", conn.id);
-      }
-    }
-
-    if (!accessToken) continue;
     syncedCount += await fetchAndStoreGoogleEvents(
       admin,
       user.id,
       conn.id,
       conn.external_calendar_id,
-      accessToken
+      tokenInfo.accessToken
     );
     await admin
       .from("calendar_connections")

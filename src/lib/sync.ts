@@ -561,25 +561,28 @@ export async function pullCalendarData(userId: string): Promise<{
   }));
 
   const colorMap = new Map(connections.map((c) => [c.id, c.color]));
+  const enabledSet = new Set(connections.filter((c) => c.isEnabled).map((c) => c.id));
 
-  const events: ExternalCalendarEvent[] = (eventsRes.data ?? []).map((ev) => {
-    const startMs = new Date(ev.start_at).getTime();
-    const endMs = new Date(ev.end_at).getTime();
-    return {
-      id: ev.id,
-      connectionId: ev.connection_id,
-      title: ev.title,
-      localDate: ev.local_date,
-      startAt: ev.start_at,
-      endAt: ev.end_at,
-      startMin: ev.is_all_day ? 0 : isoToStartMin(ev.start_at),
-      durationMin: ev.is_all_day
-        ? 30
-        : Math.max(15, Math.round((endMs - startMs) / 60_000)),
-      isAllDay: Boolean(ev.is_all_day),
-      color: colorMap.get(ev.connection_id) ?? '#38BDF8',
-    };
-  });
+  const events: ExternalCalendarEvent[] = (eventsRes.data ?? [])
+    .filter((ev) => enabledSet.has(ev.connection_id))
+    .map((ev) => {
+      const startMs = new Date(ev.start_at).getTime();
+      const endMs = new Date(ev.end_at).getTime();
+      return {
+        id: ev.id,
+        connectionId: ev.connection_id,
+        title: ev.title,
+        localDate: ev.local_date,
+        startAt: ev.start_at,
+        endAt: ev.end_at,
+        startMin: ev.is_all_day ? 0 : isoToStartMin(ev.start_at),
+        durationMin: ev.is_all_day
+          ? 30
+          : Math.max(15, Math.round((endMs - startMs) / 60_000)),
+        isAllDay: Boolean(ev.is_all_day),
+        color: colorMap.get(ev.connection_id) ?? '#38BDF8',
+      };
+    });
 
   return { connections, events };
 }
@@ -601,16 +604,32 @@ export async function invokeCalendarSync(payload: {
   return data as { ok: boolean; syncedCount?: number; error?: string };
 }
 
+export interface GoogleCalendarOption {
+  id: string;
+  summary: string;
+  backgroundColor: string;
+  primary: boolean;
+  accessRole: string;
+  connected: boolean;
+  connectionId: string | null;
+}
+
 export async function invokeGoogleCalendarOAuth(payload: {
-  action: 'start' | 'sync' | 'disconnect';
+  action: 'start' | 'sync' | 'disconnect' | 'list-calendars' | 'toggle-calendar';
   redirectTo?: string;
   connectionId?: string;
+  calendarId?: string;
+  summary?: string;
+  color?: string;
+  enabled?: boolean;
 }): Promise<{
   ok: boolean;
   configured?: boolean;
   url?: string;
   callbackUrl?: string;
   syncedCount?: number;
+  calendars?: GoogleCalendarOption[];
+  connectionId?: string;
   error?: string;
 }> {
   const client = getSupabaseClient();
@@ -625,8 +644,20 @@ export async function invokeGoogleCalendarOAuth(payload: {
     url?: string;
     callbackUrl?: string;
     syncedCount?: number;
+    calendars?: GoogleCalendarOption[];
+    connectionId?: string;
     error?: string;
   };
+}
+
+export async function invokeDeleteAccount(): Promise<{ ok: boolean; error?: string }> {
+  const client = getSupabaseClient();
+  if (!client) return { ok: false, error: 'Supabase not configured.' };
+  const { data, error } = await client.functions.invoke('delete-account', {
+    body: { confirm: 'DELETE' },
+  });
+  if (error) return { ok: false, error: error.message };
+  return data as { ok: boolean; error?: string };
 }
 
 export async function invokeAppleCalendarSync(payload: {

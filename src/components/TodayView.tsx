@@ -1,17 +1,20 @@
-import { motion } from 'motion/react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   BookOpen,
   CalendarPlus,
   Check,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Circle,
   Flame,
   GripVertical,
+  Hash,
   Plus,
   RotateCcw,
   Star,
   Trash2,
+  X,
   Zap,
 } from 'lucide-react';
 import { useState } from 'react';
@@ -50,6 +53,12 @@ interface TodayViewProps {
   onToggleTask: (id: string) => void;
   onToggleTopThree: (id: string) => void;
   onDeleteTask: (id: string) => void;
+  onAddSubtask: (taskId: string, title: string) => void;
+  onToggleSubtask: (taskId: string, subtaskId: string) => void;
+  onDeleteSubtask: (taskId: string, subtaskId: string) => void;
+  onAddTaskTag: (taskId: string, tag: string) => void;
+  onRemoveTaskTag: (taskId: string, tag: string) => void;
+  onReorderTasks: (orderedIds: string[]) => void;
   onRolloverTasks: (ids: string[]) => void;
   onCreateBlock: (input: {
     title: string;
@@ -92,6 +101,12 @@ export function TodayView({
   onToggleTask,
   onToggleTopThree,
   onDeleteTask,
+  onAddSubtask,
+  onToggleSubtask,
+  onDeleteSubtask,
+  onAddTaskTag,
+  onRemoveTaskTag,
+  onReorderTasks,
   onRolloverTasks,
   onCreateBlock,
   onUpdateBlock,
@@ -113,14 +128,36 @@ export function TodayView({
 }: TodayViewProps) {
   const [newTaskTitle, setNewTaskTitle] = useState('');
   const [newTaskPriority, setNewTaskPriority] = useState<Priority>('medium');
+  const [taskFilter, setTaskFilter] = useState<'all' | 'open' | 'done'>('all');
+  const [activeTagFilter, setActiveTagFilter] = useState<string | null>(null);
+  const [expandedTaskId, setExpandedTaskId] = useState<string | null>(null);
+  const [subtaskDrafts, setSubtaskDrafts] = useState<Record<string, string>>({});
+  const [tagDrafts, setTagDrafts] = useState<Record<string, string>>({});
+  const [draggingTaskId, setDraggingTaskId] = useState<string | null>(null);
+  const [dropTargetId, setDropTargetId] = useState<string | null>(null);
 
   const isToday = selectedDate === logicalToday;
 
   const dayTasks = state.tasks
     .filter((t) => !t.deletedAt && t.scheduledDate === selectedDate)
     .sort((a, b) => a.position - b.position);
-  const topThree = dayTasks.filter((t) => t.isTopThree).slice(0, 3);
-  const backlogTasks = dayTasks.filter((t) => !t.isTopThree);
+
+  const allDayTags = Array.from(
+    new Set(dayTasks.flatMap((t) => t.tags ?? []).filter(Boolean))
+  ).sort();
+
+  const matchesFilter = (t: Task) => {
+    if (taskFilter === 'open' && t.status === 'done') return false;
+    if (taskFilter === 'done' && t.status !== 'done') return false;
+    if (activeTagFilter && !(t.tags ?? []).includes(activeTagFilter)) return false;
+    return true;
+  };
+
+  const openCount = dayTasks.filter((t) => t.status !== 'done').length;
+  const doneCount = dayTasks.filter((t) => t.status === 'done').length;
+
+  const topThree = dayTasks.filter((t) => t.isTopThree && matchesFilter(t)).slice(0, 3);
+  const backlogTasks = dayTasks.filter((t) => !t.isTopThree && matchesFilter(t));
 
   const overdueTasks = isToday
     ? state.tasks.filter(
@@ -183,80 +220,289 @@ export function TodayView({
     setNewTaskPriority('medium');
   };
 
+  const handleTaskDrop = (targetTaskId: string) => {
+    if (!draggingTaskId || draggingTaskId === targetTaskId) {
+      setDraggingTaskId(null);
+      setDropTargetId(null);
+      return;
+    }
+    const ordered = dayTasks.map((t) => t.id);
+    const fromIdx = ordered.indexOf(draggingTaskId);
+    const toIdx = ordered.indexOf(targetTaskId);
+    if (fromIdx === -1 || toIdx === -1) {
+      setDraggingTaskId(null);
+      setDropTargetId(null);
+      return;
+    }
+    const [moved] = ordered.splice(fromIdx, 1);
+    ordered.splice(toIdx, 0, moved);
+    onReorderTasks(ordered);
+    setDraggingTaskId(null);
+    setDropTargetId(null);
+  };
+
   const renderTaskRow = (task: Task) => {
     const done = task.status === 'done';
+    const expanded = expandedTaskId === task.id;
+    const subtasks = task.subtasks ?? [];
+    const subDone = subtasks.filter((s) => s.done).length;
+    const tags = task.tags ?? [];
+    const isDropTarget = dropTargetId === task.id && draggingTaskId !== task.id;
+
     return (
       <div
         key={task.id}
         draggable
         onDragStart={(e) => {
+          setDraggingTaskId(task.id);
           e.dataTransfer.setData('application/slate-task', JSON.stringify(task));
-          e.dataTransfer.effectAllowed = 'copy';
+          e.dataTransfer.setData('application/slate-task-reorder', task.id);
+          e.dataTransfer.effectAllowed = 'copyMove';
         }}
-        className={`group flex items-center gap-2 rounded-xl border px-2.5 py-2 transition ${
-          task.isTopThree
+        onDragEnd={() => {
+          setDraggingTaskId(null);
+          setDropTargetId(null);
+        }}
+        onDragOver={(e) => {
+          if (draggingTaskId && draggingTaskId !== task.id) {
+            e.preventDefault();
+            e.dataTransfer.dropEffect = 'move';
+            if (dropTargetId !== task.id) setDropTargetId(task.id);
+          }
+        }}
+        onDragLeave={() => {
+          if (dropTargetId === task.id) setDropTargetId(null);
+        }}
+        onDrop={(e) => {
+          if (e.dataTransfer.types.includes('application/slate-task-reorder') || draggingTaskId) {
+            e.preventDefault();
+            e.stopPropagation();
+            handleTaskDrop(task.id);
+          }
+        }}
+        className={`group rounded-xl border px-2.5 py-2 transition ${
+          isDropTarget
+            ? 'border-t-2 border-t-accent border-accent/60 bg-accent-soft/30'
+            : task.isTopThree
             ? 'border-accent/35 bg-accent-soft/45'
             : 'border-border/70 bg-bg/65 hover:border-accent/35'
-        } ${done ? 'opacity-60' : ''}`}
+        } ${done ? 'opacity-65' : ''} ${draggingTaskId === task.id ? 'opacity-45' : ''}`}
       >
-        <GripVertical className="h-3.5 w-3.5 shrink-0 cursor-grab text-muted/40 group-hover:text-muted" />
-        <button
-          type="button"
-          onClick={() => onToggleTask(task.id)}
-          className="shrink-0 text-muted transition hover:text-accent active:scale-90"
-        >
-          {done ? (
-            <motion.span
-              initial={{ scale: 0.7 }}
-              animate={{ scale: 1 }}
-              className="flex h-4 w-4 items-center justify-center rounded-full bg-success text-bg"
+        <div className="flex items-center gap-2">
+          <GripVertical className="h-3.5 w-3.5 shrink-0 cursor-grab text-muted/40 group-hover:text-muted" />
+          <button
+            type="button"
+            onClick={() => onToggleTask(task.id)}
+            className="shrink-0 text-muted transition hover:text-accent active:scale-90"
+          >
+            {done ? (
+              <motion.span
+                initial={{ scale: 0.7 }}
+                animate={{ scale: 1 }}
+                className="flex h-4 w-4 items-center justify-center rounded-full bg-success text-bg"
+              >
+                <Check className="h-3 w-3 stroke-[3]" />
+              </motion.span>
+            ) : (
+              <Circle className="h-4 w-4" />
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={() => setExpandedTaskId(expanded ? null : task.id)}
+            className="min-w-0 flex-1 text-left"
+            title="Expand subtasks & tags"
+          >
+            <div
+              className={`truncate text-xs font-medium ${
+                done ? 'text-muted line-through' : 'text-text'
+              }`}
             >
-              <Check className="h-3 w-3 stroke-[3]" />
-            </motion.span>
-          ) : (
-            <Circle className="h-4 w-4" />
-          )}
-        </button>
-        <span
-          className={`min-w-0 flex-1 truncate text-xs font-medium ${
-            done ? 'text-muted line-through' : 'text-text'
-          }`}
-        >
-          {task.title}
-        </span>
-        <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition group-hover:opacity-100">
-          <button
-            type="button"
-            onClick={() => onToggleTopThree(task.id)}
-            className={`rounded p-1 hover:bg-surface-2 ${task.isTopThree ? 'text-accent' : 'text-muted'}`}
-            title={task.isTopThree ? 'Remove from Top 3' : 'Pin to Top 3'}
-          >
-            <Star className={`h-3.5 w-3.5 ${task.isTopThree ? 'fill-current' : ''}`} />
+              {task.title}
+            </div>
+            {(subtasks.length > 0 || tags.length > 0) && (
+              <div className="mt-0.5 flex flex-wrap items-center gap-1">
+                {subtasks.length > 0 && (
+                  <span className="tabular rounded bg-surface-2/80 px-1.5 py-0.5 text-[9px] font-semibold text-muted">
+                    {subDone}/{subtasks.length} steps
+                  </span>
+                )}
+                {tags.slice(0, 3).map((tag) => (
+                  <span
+                    key={tag}
+                    className="rounded bg-accent-soft/80 px-1.5 py-0.5 text-[9px] font-medium text-accent"
+                  >
+                    #{tag}
+                  </span>
+                ))}
+                {tags.length > 3 && (
+                  <span className="text-[9px] text-muted">+{tags.length - 3}</span>
+                )}
+              </div>
+            )}
           </button>
-          <button
-            type="button"
-            onClick={() =>
-              onCreateBlock({
-                title: task.title,
-                startMin: state.profile.workdayStartHour * 60 + 240,
-                durationMin: task.estimatedMinutes || 45,
-                taskId: task.id,
-                color: task.isTopThree ? 'accent' : 'water',
-              })
-            }
-            className="rounded p-1 text-muted hover:bg-surface-2 hover:text-water"
-            title="Send to timeline"
-          >
-            <CalendarPlus className="h-3.5 w-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={() => onDeleteTask(task.id)}
-            className="rounded p-1 text-muted hover:bg-surface-2 hover:text-danger"
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-          </button>
+          <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition group-hover:opacity-100 focus-within:opacity-100">
+            <button
+              type="button"
+              onClick={() => setExpandedTaskId(expanded ? null : task.id)}
+              className={`rounded p-1 hover:bg-surface-2 ${expanded ? 'text-accent' : 'text-muted'}`}
+              title="Subtasks & tags"
+            >
+              <ChevronDown
+                className={`h-3.5 w-3.5 transition-transform ${expanded ? 'rotate-180' : ''}`}
+              />
+            </button>
+            <button
+              type="button"
+              onClick={() => onToggleTopThree(task.id)}
+              className={`rounded p-1 hover:bg-surface-2 ${task.isTopThree ? 'text-accent' : 'text-muted'}`}
+              title={task.isTopThree ? 'Remove from Top 3' : 'Pin to Top 3'}
+            >
+              <Star className={`h-3.5 w-3.5 ${task.isTopThree ? 'fill-current' : ''}`} />
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                onCreateBlock({
+                  title: task.title,
+                  startMin: state.profile.workdayStartHour * 60 + 240,
+                  durationMin: task.estimatedMinutes || 45,
+                  taskId: task.id,
+                  color: task.isTopThree ? 'accent' : 'water',
+                })
+              }
+              className="rounded p-1 text-muted hover:bg-surface-2 hover:text-water"
+              title="Send to timeline"
+            >
+              <CalendarPlus className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => onDeleteTask(task.id)}
+              className="rounded p-1 text-muted hover:bg-surface-2 hover:text-danger"
+              title="Delete task"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+            </button>
+          </div>
         </div>
+
+        <AnimatePresence initial={false}>
+          {expanded && (
+            <motion.div
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: 'auto' }}
+              exit={{ opacity: 0, height: 0 }}
+              className="overflow-hidden"
+            >
+              <div className="mt-2.5 space-y-2.5 border-t border-border/50 pt-2.5 pl-6">
+                {/* Subtasks */}
+                <div className="space-y-1">
+                  {subtasks.map((st) => (
+                    <div key={st.id} className="group/sub flex items-center gap-1.5 text-[11px]">
+                      <button
+                        type="button"
+                        onClick={() => onToggleSubtask(task.id, st.id)}
+                        className="shrink-0 text-muted hover:text-accent"
+                      >
+                        {st.done ? (
+                          <span className="flex h-3.5 w-3.5 items-center justify-center rounded-sm bg-success text-bg">
+                            <Check className="h-2.5 w-2.5 stroke-[3]" />
+                          </span>
+                        ) : (
+                          <span className="block h-3.5 w-3.5 rounded-sm border border-muted/60" />
+                        )}
+                      </button>
+                      <span
+                        className={`min-w-0 flex-1 truncate ${
+                          st.done ? 'text-muted line-through' : 'text-text/90'
+                        }`}
+                      >
+                        {st.title}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => onDeleteSubtask(task.id, st.id)}
+                        className="rounded p-0.5 text-muted opacity-0 transition hover:text-danger group-hover/sub:opacity-100"
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    </div>
+                  ))}
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      const val = (subtaskDrafts[task.id] ?? '').trim();
+                      if (!val) return;
+                      onAddSubtask(task.id, val);
+                      setSubtaskDrafts((p) => ({ ...p, [task.id]: '' }));
+                    }}
+                    className="flex gap-1 pt-0.5"
+                  >
+                    <input
+                      value={subtaskDrafts[task.id] ?? ''}
+                      onChange={(e) =>
+                        setSubtaskDrafts((p) => ({ ...p, [task.id]: e.target.value }))
+                      }
+                      placeholder="+ Add subtask..."
+                      className="input-field py-1 text-[11px]"
+                    />
+                    <button
+                      type="submit"
+                      className="rounded-lg border border-border/70 bg-bg/60 px-2 text-[10px] font-semibold text-muted hover:text-accent"
+                    >
+                      Add
+                    </button>
+                  </form>
+                </div>
+
+                {/* Tags */}
+                <div className="flex flex-wrap items-center gap-1">
+                  {tags.map((tag) => (
+                    <span
+                      key={tag}
+                      className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2 py-0.5 text-[10px] font-medium text-accent"
+                    >
+                      #{tag}
+                      <button
+                        type="button"
+                        onClick={() => onRemoveTaskTag(task.id, tag)}
+                        className="hover:text-danger"
+                        aria-label={`Remove tag ${tag}`}
+                      >
+                        <X className="h-2.5 w-2.5" />
+                      </button>
+                    </span>
+                  ))}
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      const raw = (tagDrafts[task.id] ?? '')
+                        .trim()
+                        .toLowerCase()
+                        .replace(/^#/, '')
+                        .replace(/\s+/g, '-');
+                      if (!raw) return;
+                      onAddTaskTag(task.id, raw);
+                      setTagDrafts((p) => ({ ...p, [task.id]: '' }));
+                    }}
+                    className="inline-flex items-center gap-1"
+                  >
+                    <Hash className="h-3 w-3 text-muted" />
+                    <input
+                      value={tagDrafts[task.id] ?? ''}
+                      onChange={(e) =>
+                        setTagDrafts((p) => ({ ...p, [task.id]: e.target.value }))
+                      }
+                      placeholder="tag"
+                      className="w-20 rounded-lg border border-border/60 bg-bg/60 px-1.5 py-0.5 text-[10px] text-text placeholder:text-muted focus:border-accent focus:outline-none"
+                    />
+                  </form>
+                </div>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
     );
   };
@@ -591,7 +837,63 @@ export function TodayView({
                 <Plus className="h-4 w-4" />
               </MagneticButton>
             </form>
-            <div className="space-y-1.5">{backlogTasks.map(renderTaskRow)}</div>
+
+            {/* All / Open / Done filter + optional tag pills */}
+            <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+              <PillGlideGroup
+                id="today-task-filter"
+                value={taskFilter}
+                onChange={setTaskFilter}
+                className="text-[10px]"
+                options={[
+                  { value: 'all', label: `All (${dayTasks.length})` },
+                  { value: 'open', label: `Open (${openCount})` },
+                  { value: 'done', label: `Done (${doneCount})` },
+                ]}
+              />
+            </div>
+
+            {allDayTags.length > 0 && (
+              <div className="mb-2.5 flex flex-wrap items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => setActiveTagFilter(null)}
+                  className={`rounded-full px-2 py-0.5 text-[10px] font-medium transition ${
+                    activeTagFilter === null
+                      ? 'bg-accent text-accent-fg'
+                      : 'bg-surface-2/80 text-muted hover:text-text'
+                  }`}
+                >
+                  All tags
+                </button>
+                {allDayTags.map((tag) => (
+                  <button
+                    key={tag}
+                    type="button"
+                    onClick={() => setActiveTagFilter(activeTagFilter === tag ? null : tag)}
+                    className={`rounded-full px-2 py-0.5 text-[10px] font-medium transition ${
+                      activeTagFilter === tag
+                        ? 'bg-accent text-accent-fg'
+                        : 'bg-accent-soft/60 text-accent hover:bg-accent-soft'
+                    }`}
+                  >
+                    #{tag}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            <div className="space-y-1.5">
+              {backlogTasks.length === 0 ? (
+                <p className="py-2 text-center text-[11px] text-muted">
+                  {taskFilter === 'all' && !activeTagFilter
+                    ? 'No other tasks yet.'
+                    : 'No tasks match this filter.'}
+                </p>
+              ) : (
+                backlogTasks.map(renderTaskRow)
+              )}
+            </div>
           </SpotlightCard>
 
           {/* Reel 2 Mood & Energy Segmented Pills */}

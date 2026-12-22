@@ -40,6 +40,28 @@ export function AuthScreen({
   const [message, setMessage] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
+  const handleResetPassword = async () => {
+    setError(null);
+    setMessage(null);
+    const trimmedEmail = email.trim().toLowerCase();
+    if (!trimmedEmail || !trimmedEmail.includes('@')) {
+      setError('Enter your email above first, then click Forgot password.');
+      return;
+    }
+    const client = getSupabaseClient();
+    if (!client) {
+      setError('Password reset requires a connected Supabase account.');
+      return;
+    }
+    setSubmitting(true);
+    const { error: resetErr } = await client.auth.resetPasswordForEmail(trimmedEmail, {
+      redirectTo: window.location.origin,
+    });
+    setSubmitting(false);
+    if (resetErr) setError(resetErr.message);
+    else setMessage('Password reset email sent. Check your inbox for the recovery link.');
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
@@ -240,7 +262,19 @@ export function AuthScreen({
           </div>
 
           <div>
-            <label className="mb-1 block text-xs font-medium text-muted">Password</label>
+            <div className="mb-1 flex items-center justify-between">
+              <label className="block text-xs font-medium text-muted">Password</label>
+              {mode === 'signin' && isSupabaseConfigured && (
+                <button
+                  type="button"
+                  onClick={handleResetPassword}
+                  disabled={submitting}
+                  className="text-[11px] font-medium text-accent transition hover:underline"
+                >
+                  Forgot password?
+                </button>
+              )}
+            </div>
             <div className="relative">
               <Lock className="pointer-events-none absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-muted" />
               <input
