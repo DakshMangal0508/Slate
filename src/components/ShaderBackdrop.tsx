@@ -7,7 +7,7 @@ import {
   Swirl,
   Warp,
 } from '@paper-design/shaders-react';
-import { Component, type ReactNode } from 'react';
+import { Component, useEffect, useState, type ReactNode } from 'react';
 import type { ShaderVariant } from '../types/planner';
 
 export const SHADER_OPTIONS: Array<{
@@ -63,6 +63,32 @@ class ShaderErrorBoundary extends Component<
   }
 }
 
+function useIsMobileOrReducedMotion() {
+  const [lowPower, setLowPower] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    return (
+      window.matchMedia('(max-width: 767px)').matches ||
+      window.matchMedia('(hover: none) and (pointer: coarse)').matches ||
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    );
+  });
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const queries = [
+      window.matchMedia('(max-width: 767px)'),
+      window.matchMedia('(hover: none) and (pointer: coarse)'),
+      window.matchMedia('(prefers-reduced-motion: reduce)'),
+    ];
+    const update = () => setLowPower(queries.some((q) => q.matches));
+    update();
+    queries.forEach((q) => q.addEventListener?.('change', update));
+    return () => queries.forEach((q) => q.removeEventListener?.('change', update));
+  }, []);
+
+  return lowPower;
+}
+
 export function ShaderBackdrop({
   colors,
   variant = 'mesh',
@@ -72,15 +98,44 @@ export function ShaderBackdrop({
   opacity = 1,
   className = '',
 }: ShaderBackdropProps) {
+  const lowPower = useIsMobileOrReducedMotion();
   const fill = { width: '100%', height: '100%' };
-  const cssFallback = (
+  const isAnimated = variant !== 'static-mesh' && speed > 0;
+  const animDuration = `${Math.max(9, Math.round(18 / Math.max(0.18, speed)))}s`;
+
+  const mobileCssBackdrop = (
     <div
-      className="h-full w-full"
-      style={{
-        background: `radial-gradient(circle at 20% 20%, ${colors[2]}88, transparent 55%), radial-gradient(circle at 80% 30%, ${colors[3]}66, transparent 52%), radial-gradient(circle at 50% 90%, ${colors[1]}cc, ${colors[0]})`,
-      }}
-    />
+      className="relative h-full w-full overflow-hidden"
+      style={{ backgroundColor: colors[0], contain: 'strict' }}
+    >
+      <div
+        className={`absolute -left-1/4 -top-1/4 h-[85%] w-[85%] rounded-full ${
+          isAnimated ? 'slate-mobile-blob-a' : ''
+        }`}
+        style={{
+          background: `radial-gradient(circle, ${colors[2]}cc 0%, ${colors[1]}55 48%, transparent 74%)`,
+          animationDuration: animDuration,
+        }}
+      />
+      <div
+        className={`absolute -bottom-1/4 -right-1/4 h-[90%] w-[90%] rounded-full ${
+          isAnimated ? 'slate-mobile-blob-b' : ''
+        }`}
+        style={{
+          background: `radial-gradient(circle, ${colors[3]}aa 0%, ${colors[1]}66 46%, transparent 75%)`,
+          animationDuration: animDuration,
+        }}
+      />
+      <div
+        className="absolute inset-0"
+        style={{
+          background: `radial-gradient(circle at 50% 45%, ${colors[1]}33 0%, transparent 65%)`,
+        }}
+      />
+    </div>
   );
+
+  const cssFallback = mobileCssBackdrop;
 
   const renderShader = () => {
     switch (variant) {
@@ -190,10 +245,14 @@ export function ShaderBackdrop({
   return (
     <div
       className={`pointer-events-none overflow-hidden ${className}`}
-      style={{ opacity }}
+      style={{ opacity, contain: 'layout paint' }}
       aria-hidden="true"
     >
-      <ShaderErrorBoundary fallback={cssFallback}>{renderShader()}</ShaderErrorBoundary>
+      {lowPower ? (
+        mobileCssBackdrop
+      ) : (
+        <ShaderErrorBoundary fallback={cssFallback}>{renderShader()}</ShaderErrorBoundary>
+      )}
     </div>
   );
 }

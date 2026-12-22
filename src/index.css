@@ -354,3 +354,70 @@
     -webkit-backdrop-filter: blur(12px);
   }
 }
+
+@keyframes slateBlobA {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(14%, 12%, 0) scale(1.12);
+  }
+}
+
+@keyframes slateBlobB {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1.04);
+  }
+  50% {
+    transform: translate3d(-16%, -10%, 0) scale(0.94);
+  }
+}
+
+.slate-mobile-blob-a {
+  will-change: transform;
+  animation: slateBlobA 16s ease-in-out infinite;
+}
+
+.slate-mobile-blob-b {
+  will-change: transform;
+  animation: slateBlobB 18s ease-in-out infinite;
+}
+
+/* Mobile & touch GPU optimizations: eliminate stacked heavy blur + SVG turbulence jank */
+@media (max-width: 767px), (hover: none) and (pointer: coarse) {
+  html,
+  body,
+  button,
+  a {
+    touch-action: manipulation;
+  }
+
+  .surface-grain {
+    display: none;
+  }
+
+  .bento-card {
+    background-color: rgb(var(--color-surface) / 0.78);
+    backdrop-filter: blur(8px) saturate(125%);
+    -webkit-backdrop-filter: blur(8px) saturate(125%);
+  }
+
+  .floating-dock {
+    backdrop-filter: blur(10px) saturate(130%);
+    -webkit-backdrop-filter: blur(10px) saturate(130%);
+  }
+
+  .surface-well,
+  .input-field,
+  .btn-ghost {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .slate-mobile-blob-a,
+  .slate-mobile-blob-b {
+    animation: none;
+  }
+}

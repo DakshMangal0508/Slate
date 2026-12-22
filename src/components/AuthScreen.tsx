@@ -518,7 +518,7 @@ export function AuthScreen({
                             value={name}
                             onChange={(e) => setName(e.target.value)}
                             placeholder="Enter your name"
-                            className="w-full rounded-full border border-white/15 bg-black/35 py-2.5 pl-10 pr-4 text-xs text-white placeholder:text-white/45 backdrop-blur-md transition focus:border-white/50 focus:outline-none focus:ring-2 focus:ring-white/20"
+                            className="w-full rounded-full border border-white/15 bg-black/45 py-2.5 pl-10 pr-4 text-xs text-white placeholder:text-white/45 transition focus:border-white/50 focus:outline-none focus:ring-2 focus:ring-white/20 lg:bg-black/35 lg:backdrop-blur-md"
                           />
                         </div>
                       </motion.div>
@@ -537,7 +537,7 @@ export function AuthScreen({
                         onChange={(e) => setEmail(e.target.value)}
                         placeholder="you@example.com"
                         autoComplete="email"
-                        className="w-full rounded-full border border-white/15 bg-black/35 py-2.5 pl-10 pr-4 text-xs text-white placeholder:text-white/45 backdrop-blur-md transition focus:border-white/50 focus:outline-none focus:ring-2 focus:ring-white/20"
+                        className="w-full rounded-full border border-white/15 bg-black/45 py-2.5 pl-10 pr-4 text-xs text-white placeholder:text-white/45 transition focus:border-white/50 focus:outline-none focus:ring-2 focus:ring-white/20 lg:bg-black/35 lg:backdrop-blur-md"
                       />
                     </div>
                   </div>
@@ -554,7 +554,7 @@ export function AuthScreen({
                         onChange={(e) => setPassword(e.target.value)}
                         placeholder="At least 6 characters"
                         autoComplete={isSignup ? 'new-password' : 'current-password'}
-                        className="w-full rounded-full border border-white/15 bg-black/35 py-2.5 pl-10 pr-10 text-xs text-white placeholder:text-white/45 backdrop-blur-md transition focus:border-white/50 focus:outline-none focus:ring-2 focus:ring-white/20"
+                        className="w-full rounded-full border border-white/15 bg-black/45 py-2.5 pl-10 pr-10 text-xs text-white placeholder:text-white/45 transition focus:border-white/50 focus:outline-none focus:ring-2 focus:ring-white/20 lg:bg-black/35 lg:backdrop-blur-md"
                       />
                       <button
                         type="button"
