@@ -1,10 +1,7 @@
 import { AnimatePresence, motion } from 'motion/react';
 import {
-  Check,
-  Droplets,
   Eye,
   EyeOff,
-  Flame,
   Lock,
   Mail,
   User,
@@ -25,12 +22,6 @@ interface AuthScreenProps {
   onAuthenticated: (user: AuthUser, isNewAccount: boolean) => void;
   onSkipDemo: () => void;
 }
-
-const PREVIEW_TASKS = [
-  { label: 'Ship product spec', done: true },
-  { label: 'Morning run & stretch', done: true },
-  { label: 'Deep focus sprint (90m)', done: false },
-];
 
 /**
  * Theme-tuned high-contrast split-card palettes matching the calm
@@ -324,92 +315,58 @@ export function AuthScreen({
             }`}
             style={{ color: pal.lightText }}
           >
-            {/* Brand Lockup pinned to outer top corner */}
-            <motion.div
-              key={`brand-${mode}`}
-              initial={{ opacity: 0, y: -6 }}
-              animate={{ opacity: contentVisible ? 1 : 0, y: contentVisible ? 0 : -6 }}
-              transition={{ duration: contentVisible ? 0.26 : 0.14, ease: [0.22, 1, 0.36, 1] }}
-              className={`flex items-center gap-2.5 ${isSignup ? 'justify-end' : 'justify-start'}`}
-            >
-              <div
-                className="flex h-10 w-10 items-center justify-center rounded-xl shadow-sm"
-                style={{ backgroundColor: pal.deep }}
-              >
-                <SlateLogo size={24} variant="mono" className="text-white" />
-              </div>
-              <div className="text-xl font-semibold leading-none tracking-tight">Slate</div>
-            </motion.div>
+            {/* Quiet top spacer keeps the hero logo optically centered */}
+            <div className="h-6" aria-hidden="true" />
 
-            {/* Center soft circular aura composition with animated preview */}
+            {/* Center hero: Stepped Terraces animated blueprint logo as the unmistakable subject */}
             <motion.div
               key={`showcase-${mode}`}
-              initial={{ opacity: 0, scale: 0.96, y: 8 }}
+              initial={{ opacity: 0, scale: 0.96, y: 10 }}
               animate={{
                 opacity: contentVisible ? 1 : 0,
                 scale: contentVisible ? 1 : 0.97,
                 y: contentVisible ? 0 : 8,
               }}
               transition={{ duration: contentVisible ? 0.28 : 0.14, ease: [0.22, 1, 0.36, 1] }}
-              className="relative flex flex-col items-center justify-center py-4"
+              className="relative flex flex-col items-center justify-center text-center"
             >
               <div
-                className="pointer-events-none absolute h-72 w-72 rounded-full"
+                className="pointer-events-none absolute h-96 w-96 rounded-full"
                 style={{
-                  background: `radial-gradient(circle, ${pal.aura} 0%, transparent 72%)`,
+                  background: `radial-gradient(circle, ${pal.aura} 0%, transparent 70%)`,
                 }}
               />
 
-              {/* Central animated mini workspace cards */}
-              <div className="relative w-full max-w-[360px] space-y-3.5">
-                <motion.div
-                  animate={{ y: [0, -5, 0] }}
-                  transition={{ duration: 4.8, repeat: Infinity, ease: 'easeInOut' }}
-                  className="rounded-2xl border border-black/5 bg-white/85 p-4 shadow-[0_18px_40px_-20px_rgba(15,23,42,0.3)] backdrop-blur-md"
-                >
-                  <div className="mb-2.5 flex items-center justify-between">
-                    <span className="text-[10px] font-semibold uppercase tracking-wider" style={{ color: pal.lightMuted }}>
-                      Today&apos;s Top 3
-                    </span>
-                    <span
-                      className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold"
-                      style={{ backgroundColor: pal.aura, color: pal.lightText }}
-                    >
-                      <Flame className="h-2.5 w-2.5" /> 14d
-                    </span>
-                  </div>
-                  <div className="space-y-1.5">
-                    {PREVIEW_TASKS.map((t) => (
-                      <div
-                        key={t.label}
-                        className="flex items-center gap-2 rounded-xl bg-black/[0.03] px-2.5 py-1.5 text-xs"
-                      >
-                        <span
-                          className="flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full"
-                          style={{
-                            backgroundColor: t.done ? pal.btn : 'transparent',
-                            border: t.done ? 'none' : '1.5px solid rgba(15,23,42,0.22)',
-                          }}
-                        >
-                          {t.done && <Check className="h-2.5 w-2.5 text-white stroke-[3]" />}
-                        </span>
-                        <span className={t.done ? 'line-through opacity-50' : 'font-medium'}>
-                          {t.label}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </motion.div>
-
-                <motion.div
-                  animate={{ y: [0, 4, 0] }}
-                  transition={{ duration: 4.2, repeat: Infinity, ease: 'easeInOut', delay: 0.4 }}
-                  className="ml-auto flex w-fit items-center gap-2.5 rounded-2xl border border-black/5 bg-white/90 px-3.5 py-2 shadow-[0_14px_30px_-14px_rgba(15,23,42,0.25)]"
-                >
-                  <Droplets className="h-4 w-4 text-sky-500" />
-                  <span className="tabular text-xs font-semibold">2.0 / 2.5 L hydrated</span>
-                </motion.div>
+              <div
+                className="relative flex h-56 w-64 items-center justify-center"
+                style={{ color: pal.lightText }}
+              >
+                <SlateLogo
+                  key={`hero-logo-${mode}`}
+                  size={210}
+                  inkColor={pal.lightText}
+                  motionMode="blueprint"
+                />
               </div>
+
+              <motion.h2
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: contentVisible ? 1 : 0, y: contentVisible ? 0 : 6 }}
+                transition={{ delay: contentVisible ? 0.2 : 0, duration: 0.3 }}
+                className="font-display relative mt-3 text-4xl font-bold tracking-tight"
+                style={{ color: pal.lightText }}
+              >
+                Slate
+              </motion.h2>
+              <motion.p
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: contentVisible ? 1 : 0, y: contentVisible ? 0 : 4 }}
+                transition={{ delay: contentVisible ? 0.28 : 0, duration: 0.3 }}
+                className="relative mt-2 max-w-xs text-sm leading-relaxed"
+                style={{ color: pal.lightMuted }}
+              >
+                A calm workspace for planning every day.
+              </motion.p>
             </motion.div>
 
             {/* Minimal bottom copyright / tagline */}

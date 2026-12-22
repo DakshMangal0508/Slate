@@ -5,6 +5,10 @@ interface SlateLogoProps {
   size?: number;
   variant?: 'color' | 'mono' | 'on-accent';
   /**
+   * Override neutral ink color (for rendering color mark on inverted surfaces).
+   */
+  inkColor?: string;
+  /**
    * 'static'    — crisp vector mark, no motion
    * 'entrance'  — fast staggered terrace lock-in + orb pop
    * 'loading'   — full architectural blueprint drafting animation (loops smoothly)
@@ -22,6 +26,7 @@ interface SlateLogoProps {
 export function SlateLogo({
   size = 24,
   variant = 'color',
+  inkColor,
   motionMode = 'static',
   className = '',
 }: SlateLogoProps) {
@@ -30,11 +35,12 @@ export function SlateLogo({
   const clipId = `slate-sheen-${uid}`;
 
   const isMono = variant === 'mono' || variant === 'on-accent';
-  const botFill = isMono ? 'currentColor' : 'rgb(var(--color-text))';
-  const midFill = isMono ? 'currentColor' : 'rgb(var(--color-text))';
+  const neutralInk = inkColor ?? 'rgb(var(--color-text))';
+  const botFill = isMono ? 'currentColor' : neutralInk;
+  const midFill = isMono ? 'currentColor' : neutralInk;
   const topFill = isMono ? 'currentColor' : `url(#${gradId})`;
   const dotFill = isMono ? 'currentColor' : `url(#${gradId})`;
-  const guideStroke = isMono ? 'currentColor' : 'rgb(var(--color-text))';
+  const guideStroke = isMono ? 'currentColor' : neutralInk;
 
   const botOpacity = variant === 'on-accent' ? 0.38 : isMono ? 0.34 : 0.24;
   const midOpacity = variant === 'on-accent' ? 0.72 : isMono ? 0.68 : 0.72;
