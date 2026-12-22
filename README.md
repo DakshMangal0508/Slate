@@ -172,7 +172,9 @@ Regenerate all desktop and web icons from the Stepped Terraces mark:
 node scripts/generate-icons.mjs
 ```
 
-### 3. Connect Supabase cloud sync
+### 3. Self-host your own Supabase backend (optional)
+
+> End users never configure Supabase — your hosted build already includes your project's public URL and publishable key. Only follow these steps if you are running your own separate backend from a fork.
 
 1. Copy `.env.example` to `.env`:
    ```env
