@@ -101,7 +101,7 @@ Deno.serve(async (req: Request) => {
 
     if (!state) return new Response("Missing OAuth state", { status: 400 });
 
-    const { data: stateRow } = await admin
+    const { data: stateRow, error: stateErr } = await admin
       .from("oauth_states")
       .select("user_id, redirect_to, created_at")
       .eq("state", state)
@@ -109,7 +109,15 @@ Deno.serve(async (req: Request) => {
 
     await admin.from("oauth_states").delete().eq("state", state);
 
-    if (!stateRow) return new Response("Invalid or expired OAuth state", { status: 400 });
+    if (stateErr) {
+      console.error("Failed to read oauth_states:", stateErr.message);
+      return new Response("OAuth state lookup failed", { status: 500 });
+    }
+    const isExpiredState =
+      !stateRow?.created_at || Date.now() - new Date(stateRow.created_at).getTime() > 15 * 60_000;
+    if (!stateRow || isExpiredState) {
+      return new Response("Invalid or expired OAuth state", { status: 400 });
+    }
     const redirectBase = stateRow.redirect_to || "http://localhost:1420";
 
     if (oauthErr || !code) {
@@ -129,6 +137,8 @@ Deno.serve(async (req: Request) => {
     });
 
     if (!tokenRes.ok) {
+      const errBody = await tokenRes.text().catch(() => "");
+      console.error("Google token exchange failed:", tokenRes.status, errBody);
       return Response.redirect(`${redirectBase}?calendar=error`, 302);
     }
 
@@ -150,7 +160,7 @@ Deno.serve(async (req: Request) => {
     const expiresAt = new Date(Date.now() + (tokens.expires_in ?? 3600) * 1000).toISOString();
 
     for (const cal of toConnect) {
-      const { data: conn } = await admin
+      const { data: conn, error: connErr } = await admin
         .from("calendar_connections")
         .insert({
           user_id: stateRow.user_id,
@@ -165,8 +175,13 @@ Deno.serve(async (req: Request) => {
         .select("id")
         .single();
 
+      if (connErr) {
+        console.error("Failed to insert calendar_connections:", connErr.message);
+        return Response.redirect(`${redirectBase}?calendar=error`, 302);
+      }
+
       if (conn) {
-        await admin.from("calendar_tokens").upsert({
+        const { error: tokErr } = await admin.from("calendar_tokens").upsert({
           connection_id: conn.id,
           user_id: stateRow.user_id,
           provider: "google",
@@ -175,6 +190,10 @@ Deno.serve(async (req: Request) => {
           expires_at: expiresAt,
           updated_at: new Date().toISOString(),
         });
+        if (tokErr) {
+          console.error("Failed to upsert calendar_tokens:", tokErr.message);
+          return Response.redirect(`${redirectBase}?calendar=error`, 302);
+        }
 
         await fetchAndStoreGoogleEvents(
           admin,
@@ -221,11 +240,15 @@ Deno.serve(async (req: Request) => {
     }
 
     const state = crypto.randomUUID() + crypto.randomUUID().replace(/-/g, "");
-    await admin.from("oauth_states").insert({
+    const { error: insertStateErr } = await admin.from("oauth_states").insert({
       state,
       user_id: user.id,
       redirect_to: body.redirectTo || "http://localhost:1420",
     });
+    if (insertStateErr) {
+      console.error("Failed to persist oauth_states:", insertStateErr.message);
+      return json({ ok: false, error: `Failed to start OAuth session: ${insertStateErr.message}` }, 500);
+    }
 
     const authUrl = new URL("https://accounts.google.com/o/oauth2/v2/auth");
     authUrl.searchParams.set("client_id", clientId);
