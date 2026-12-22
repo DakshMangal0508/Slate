@@ -676,7 +676,7 @@ export function AuthScreen({
                       }}
                       className="transition hover:text-white"
                     >
-                      Contact
+                      Contact Us
                     </a>
                   </>
                 )}

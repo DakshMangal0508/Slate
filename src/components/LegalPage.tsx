@@ -53,7 +53,7 @@ export function LegalPage({
   const navItems: { id: LegalPageKind; label: string }[] = [
     { id: 'privacy', label: 'Privacy Policy' },
     { id: 'terms', label: 'Terms of Service' },
-    { id: 'contact', label: 'Author & Contact' },
+    { id: 'contact', label: 'Contact Us' },
   ];
 
   return (
@@ -132,14 +132,14 @@ export function LegalPage({
               ) : (
                 <User className="h-4 w-4" />
               )}
-              <span>{isContact ? 'Creator & Support' : `Effective ${EFFECTIVE_DATE}`}</span>
+              <span>{isContact ? 'Support & Feedback' : `Effective ${EFFECTIVE_DATE}`}</span>
             </div>
             <h1 className="font-display text-3xl font-bold tracking-tight text-text sm:text-4xl">
               {isPrivacy
                 ? 'Privacy Policy'
                 : isTerms
                 ? 'Terms of Service'
-                : 'Author & Contact'}
+                : 'Contact Us'}
             </h1>
             <p className="max-w-2xl text-sm leading-relaxed text-muted">
               {isPrivacy
@@ -192,7 +192,7 @@ export function LegalPage({
               className="inline-flex items-center gap-1 transition hover:text-text"
             >
               <Mail className="h-3.5 w-3.5" />
-              Author &amp; Contact
+              Contact Us
             </a>
           </div>
         </footer>

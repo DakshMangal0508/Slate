@@ -601,7 +601,7 @@ export function SettingsView({
                     }}
                     className="font-medium transition hover:text-accent"
                   >
-                    Author &amp; Contact
+                    Contact Us
                   </a>
                 </div>
               </div>
