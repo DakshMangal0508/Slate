@@ -117,7 +117,8 @@ export function App() {
     blockId?: string;
     minutes: number;
   }>({ open: false, minimized: false, title: 'Deep Work Sprint', minutes: 25 });
-  const [toast, setToast] = useState<string | null>(null);
+  const [toast, setToast] = useState<{ id: number; msg: string; undo?: () => void } | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
   const applyingRemoteRef = useRef(false);
   const hasHydratedRemoteRef = useRef(false);
   const [platformInfo, setPlatformInfo] = useState<PlatformInfo>({
@@ -131,11 +132,13 @@ export function App() {
     [state.profile.theme]
   );
 
-  const showToast = (msg: string) => {
-    setToast(msg);
-    window.setTimeout(() => {
-      setToast((cur) => (cur === msg ? null : cur));
-    }, 2200);
+  const showToast = (msg: string, undo?: () => void) => {
+    const id = Date.now() + Math.random();
+    setToast({ id, msg, undo });
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => {
+      setToast((cur) => (cur?.id === id ? null : cur));
+    }, undo ? 4500 : 2200);
   };
 
   useEffect(() => {
@@ -488,10 +491,22 @@ export function App() {
 
   const deleteTask = (id: string) => {
     const now = new Date().toISOString();
+    const target = state.tasks.find((t) => t.id === id);
     setState((prev) => ({
       ...prev,
       tasks: prev.tasks.map((t) => (t.id === id ? { ...t, deletedAt: now } : t)),
     }));
+    showToast(
+      target ? `Deleted "${target.title.slice(0, 28)}"` : 'Task deleted',
+      () => {
+        setState((prev) => ({
+          ...prev,
+          tasks: prev.tasks.map((t) =>
+            t.id === id ? { ...t, deletedAt: undefined, updatedAt: new Date().toISOString() } : t
+          ),
+        }));
+      }
+    );
   };
 
   const addSubtask = (taskId: string, title: string) => {
@@ -650,6 +665,19 @@ export function App() {
       ...prev,
       timeBlocks: prev.timeBlocks.map((b) => (b.id === id ? { ...b, deletedAt: now } : b)),
     }));
+    showToast(
+      target ? `Removed "${target.title.slice(0, 28)}"` : 'Time block removed',
+      () => {
+        setState((prev) => ({
+          ...prev,
+          timeBlocks: prev.timeBlocks.map((b) =>
+            b.id === id
+              ? { ...b, deletedAt: undefined, updatedAt: new Date().toISOString() }
+              : b
+          ),
+        }));
+      }
+    );
   };
 
   const toggleBlockComplete = (id: string) => {
@@ -879,6 +907,14 @@ export function App() {
       ...prev,
       quickNotes: prev.quickNotes.map((n) => (n.id === id ? { ...n, deletedAt: now } : n)),
     }));
+    showToast('Note deleted', () => {
+      setState((prev) => ({
+        ...prev,
+        quickNotes: prev.quickNotes.map((n) =>
+          n.id === id ? { ...n, deletedAt: undefined, updatedAt: new Date().toISOString() } : n
+        ),
+      }));
+    });
   };
 
   const convertNoteToTask = (id: string) => {
@@ -2102,18 +2138,32 @@ export function App() {
         }}
       />
 
-      {/* Floating spring toast notification (Reel 1 "Added..." + transitions.dev) */}
+      {/* Floating spring toast notification with optional Undo action */}
       <div className="pointer-events-none fixed bottom-5 left-1/2 z-50 -translate-x-1/2">
         <AnimatePresence>
           {toast && (
             <motion.div
+              key={toast.id}
               initial={{ opacity: 0, y: 18, scale: 0.94 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: 12, scale: 0.95 }}
               transition={{ type: 'spring', stiffness: 450, damping: 30 }}
-              className="rounded-full border border-accent/40 bg-surface/90 px-4 py-2 text-xs font-semibold text-text shadow-lg backdrop-blur-xl"
+              className="pointer-events-auto flex items-center gap-3 rounded-full border border-accent/40 bg-surface/95 px-4 py-2 text-xs font-semibold text-text shadow-lg backdrop-blur-xl"
             >
-              {toast}
+              <span>{toast.msg}</span>
+              {toast.undo && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    toast.undo?.();
+                    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+                    setToast(null);
+                  }}
+                  className="rounded-full bg-accent px-2.5 py-0.5 text-[11px] font-bold text-accent-fg transition hover:brightness-110 active:scale-95"
+                >
+                  Undo
+                </button>
+              )}
             </motion.div>
           )}
         </AnimatePresence>

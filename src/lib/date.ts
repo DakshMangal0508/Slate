@@ -40,6 +40,18 @@ export function formatShortDate(dateStr: string): string {
   });
 }
 
+export function formatHumanDate(dateStr: string, todayStr: string): string {
+  if (dateStr === todayStr) return 'Today';
+  if (dateStr === addDays(todayStr, -1)) return 'Yesterday';
+  if (dateStr === addDays(todayStr, 1)) return 'Tomorrow';
+  const dt = parseLocalDate(dateStr);
+  return dt.toLocaleDateString(undefined, {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+  });
+}
+
 export function formatMinutes(totalMin: number): string {
   const clamped = Math.max(0, Math.min(24 * 60, totalMin));
   const h24 = Math.floor(clamped / 60);

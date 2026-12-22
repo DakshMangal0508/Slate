@@ -357,12 +357,12 @@ export function TimeBlockTimeline({
                       </div>
                     </div>
 
-                    <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition group-hover:opacity-100">
+                    <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition group-hover:opacity-100 focus-within:opacity-100">
                       {canPushToCalendar && onPushBlockToCalendar && (
                         <button
                           type="button"
                           onClick={() => onPushBlockToCalendar(block)}
-                          className={`rounded p-1 hover:bg-surface ${
+                          className={`rounded-lg p-1.5 transition hover:bg-surface active:scale-90 ${
                             block.externalEventId ? 'text-success' : 'text-muted hover:text-water'
                           }`}
                           title={
@@ -382,7 +382,7 @@ export function TimeBlockTimeline({
                         <button
                           type="button"
                           onClick={() => onStartFocus(block)}
-                          className="rounded p-1 text-accent hover:bg-surface"
+                          className="rounded-lg p-1.5 text-accent transition hover:bg-surface active:scale-90"
                           title="Start Focus Timer (Orb Mode)"
                         >
                           <Play className="h-3.5 w-3.5 fill-current" />
@@ -391,7 +391,7 @@ export function TimeBlockTimeline({
                       <button
                         type="button"
                         onClick={() => onDeleteBlock(block.id)}
-                        className="rounded p-1 text-muted hover:bg-surface hover:text-danger"
+                        className="rounded-lg p-1.5 text-muted transition hover:bg-surface hover:text-danger active:scale-90"
                         title="Delete block"
                       >
                         <Trash2 className="h-3.5 w-3.5" />

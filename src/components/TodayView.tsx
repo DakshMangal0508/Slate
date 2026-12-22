@@ -20,7 +20,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { useState } from 'react';
-import { formatShortDate } from '../lib/date';
+import { formatHumanDate } from '../lib/date';
 import { getDailyQuote } from '../lib/quotes';
 import { computeHabitStreak, isHabitScheduledForDate } from '../lib/streaks';
 import type { ThemeDefinition } from '../lib/themes';
@@ -356,7 +356,7 @@ export function TodayView({
             <button
               type="button"
               onClick={() => setExpandedTaskId(expanded ? null : task.id)}
-              className={`rounded p-1 hover:bg-surface-2 ${expanded ? 'text-accent' : 'text-muted'}`}
+              className={`rounded-lg p-1.5 transition hover:bg-surface-2 active:scale-90 ${expanded ? 'text-accent' : 'text-muted'}`}
               title="Subtasks & tags"
             >
               <ChevronDown
@@ -366,7 +366,7 @@ export function TodayView({
             <button
               type="button"
               onClick={() => onToggleTopThree(task.id)}
-              className={`rounded p-1 hover:bg-surface-2 ${task.isTopThree ? 'text-accent' : 'text-muted'}`}
+              className={`rounded-lg p-1.5 transition hover:bg-surface-2 active:scale-90 ${task.isTopThree ? 'text-accent' : 'text-muted'}`}
               title={task.isTopThree ? 'Remove from Top 3' : 'Pin to Top 3'}
             >
               <Star className={`h-3.5 w-3.5 ${task.isTopThree ? 'fill-current' : ''}`} />
@@ -382,7 +382,7 @@ export function TodayView({
                   color: task.isTopThree ? 'accent' : 'water',
                 })
               }
-              className="rounded p-1 text-muted hover:bg-surface-2 hover:text-water"
+              className="rounded-lg p-1.5 text-muted transition hover:bg-surface-2 hover:text-water active:scale-90"
               title="Send to timeline"
             >
               <CalendarPlus className="h-3.5 w-3.5" />
@@ -390,7 +390,7 @@ export function TodayView({
             <button
               type="button"
               onClick={() => onDeleteTask(task.id)}
-              className="rounded p-1 text-muted hover:bg-surface-2 hover:text-danger"
+              className="rounded-lg p-1.5 text-muted transition hover:bg-surface-2 hover:text-danger active:scale-90"
               title="Delete task"
             >
               <Trash2 className="h-3.5 w-3.5" />
@@ -896,11 +896,11 @@ export function TodayView({
 
             <div className="space-y-1.5">
               {backlogTasks.length === 0 ? (
-                <p className="py-2 text-center text-[11px] text-muted">
+                <div className="rounded-xl border border-dashed border-border/60 px-3 py-3 text-left text-xs text-muted">
                   {taskFilter === 'all' && !activeTagFilter
-                    ? 'No other tasks yet.'
+                    ? 'Nothing else queued for this day. Add a task above when something comes up.'
                     : 'No tasks match this filter.'}
-                </p>
+                </div>
               ) : (
                 backlogTasks.map(renderTaskRow)
               )}
@@ -985,7 +985,7 @@ export function TodayView({
                   }}
                   title="Copy quote"
                   aria-label="Copy quote"
-                  className="rounded-lg p-1 text-muted transition hover:bg-surface-2 hover:text-text"
+                  className="rounded-lg p-1.5 text-muted transition hover:bg-surface-2 hover:text-text active:scale-90"
                 >
                   {quoteCopied ? (
                     <Check className="h-3.5 w-3.5 text-success" />
@@ -998,7 +998,7 @@ export function TodayView({
                   onClick={() => setQuoteOffset((o) => o + 1)}
                   title="Next quote"
                   aria-label="Next quote"
-                  className="rounded-lg p-1 text-muted transition hover:bg-surface-2 hover:text-accent active:rotate-90"
+                  className="rounded-lg p-1.5 text-muted transition hover:bg-surface-2 hover:text-accent active:scale-90 active:rotate-90"
                 >
                   <RefreshCw className="h-3.5 w-3.5" />
                 </button>
@@ -1052,7 +1052,7 @@ export function TodayView({
                 {pastMemories.map((entry) => (
                   <div key={entry.id} className="text-[11px]">
                     <span className="tabular font-semibold text-accent">
-                      {formatShortDate(entry.localDate)}
+                      {formatHumanDate(entry.localDate, logicalToday)}
                     </span>
                     <p className="text-muted">{entry.oneLineMemory}</p>
                   </div>

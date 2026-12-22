@@ -1,3 +1,4 @@
+import { motion } from 'motion/react';
 import { Droplets, StickyNote, Target, X } from 'lucide-react';
 import { useState } from 'react';
 import { formatWater } from '../lib/date';
@@ -45,11 +46,16 @@ export function QuickCaptureModal({
   };
 
   return (
-    <div
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
       className="fixed inset-0 z-50 flex items-start justify-center bg-black/45 p-4 pt-24 backdrop-blur-sm"
       onClick={onClose}
     >
-      <div
+      <motion.div
+        initial={{ opacity: 0, y: 18, scale: 0.95 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        transition={{ type: 'spring', stiffness: 420, damping: 30 }}
         className="theme-card w-full max-w-md overflow-hidden shadow-soft"
         onClick={(e) => e.stopPropagation()}
       >
@@ -124,7 +130,7 @@ export function QuickCaptureModal({
             </form>
           )}
         </div>
-      </div>
-    </div>
+      </motion.div>
+    </motion.div>
   );
 }

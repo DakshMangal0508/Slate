@@ -31,6 +31,7 @@ import { sendDesktopNotification, type PlatformInfo } from '../platform/bridge';
 import type { PlannerState, Profile, ShaderVariant, WaterUnit } from '../types/planner';
 import {
   HoldToConfirmButton,
+  PillGlideGroup,
   ProgressMorphButton,
   SquashToggle,
   VelocityTiltCard,
@@ -113,6 +114,8 @@ export function SettingsView({
   const [appPassword, setAppPassword] = useState('');
   const [appleBusy, setAppleBusy] = useState(false);
   const [showAdvancedIcs, setShowAdvancedIcs] = useState(false);
+  const [section, setSection] = useState<'all' | 'account' | 'look' | 'rhythm' | 'calendars'>('all');
+  const show = (id: 'account' | 'look' | 'rhythm' | 'calendars') => section === 'all' || section === id;
 
   // Google multi-calendar picker state
   const [calPickerOpen, setCalPickerOpen] = useState(false);
@@ -373,14 +376,28 @@ export function SettingsView({
     <div className="space-y-5 overflow-y-auto pb-10">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
+          <h1 className="text-3xl font-bold tracking-tight">Settings</h1>
           <p className="mt-0.5 text-sm text-muted">
-            Account, appearance, shaders, and daily preferences.
+            Grouped by account, appearance, daily rhythm, and calendars.
           </p>
         </div>
+        <PillGlideGroup
+          id="settings-section-tabs"
+          value={section}
+          onChange={setSection}
+          className="text-xs"
+          options={[
+            { value: 'all', label: 'All' },
+            { value: 'account', label: 'Account' },
+            { value: 'look', label: 'Look' },
+            { value: 'rhythm', label: 'Rhythm' },
+            { value: 'calendars', label: 'Calendars' },
+          ]}
+        />
       </header>
 
       {/* Account & Onboarding Card */}
+      {show('account') && (
       <SpotlightCard className="space-y-4 p-5">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3.5">
@@ -553,8 +570,11 @@ export function SettingsView({
           </div>
         )}
       </SpotlightCard>
+      )}
 
       {/* Live Paper Shader Theme Gallery */}
+      {show('look') && (
+      <>
       <SpotlightCard className="p-5">
         <div className="mb-4 flex items-center gap-2">
           <Palette className="h-4 w-4 text-accent" />
@@ -802,7 +822,10 @@ export function SettingsView({
           })}
         </div>
       </SpotlightCard>
+      </>
+      )}
 
+      {show('rhythm') && (
       <section className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <SpotlightCard className="space-y-4 p-5">
           <h2 className="text-sm font-semibold">Daily Rhythm &amp; Audio</h2>
@@ -979,8 +1002,10 @@ export function SettingsView({
           </div>
         </SpotlightCard>
       </section>
+      )}
 
       {/* Calendar Sync — 1-click Google OAuth2 + Apple Calendar (iCloud) + Advanced iCal/.ics */}
+      {show('calendars') && (
       <SpotlightCard className="space-y-4 p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
@@ -1425,6 +1450,7 @@ export function SettingsView({
           )}
         </div>
       </SpotlightCard>
+      )}
     </div>
   );
 }
