@@ -99,18 +99,18 @@ const WAVE_SURGE_RIGHT =
 const WAVE_SURGE_LEFT =
   'M 0 0 L 880 0 C 960 115, 670 155, 810 290 C 960 425, 790 490, 940 620 L 0 620 C 0 490, 0 425, 0 290 C 0 155, 0 115, 0 0 Z';
 
-// Matching narrow/mobile horizontal S-wave paths (identical command count for smooth morphing)
+// Matching narrow/mobile downward S-wave paths (fill=pal.light so live ShaderBackdrop shows cleanly underneath)
 const MOBILE_WAVE_SIGNIN =
-  'M 0 16 C 110 38, 290 0, 400 20 L 400 40 L 0 40 Z';
+  'M 0 0 L 400 0 L 400 20 C 290 0, 110 38, 0 16 Z';
 
 const MOBILE_WAVE_SIGNUP =
-  'M 0 22 C 110 0, 290 38, 400 14 L 400 40 L 0 40 Z';
+  'M 0 0 L 400 0 L 400 14 C 290 38, 110 0, 0 22 Z';
 
 const MOBILE_WAVE_SURGE_TO_SIGNUP =
-  'M 0 4 C 130 38, 270 36, 400 6 L 400 40 L 0 40 Z';
+  'M 0 0 L 400 0 L 400 6 C 270 36, 130 38, 0 4 Z';
 
 const MOBILE_WAVE_SURGE_TO_SIGNIN =
-  'M 0 32 C 130 2, 270 2, 400 30 L 400 40 L 0 40 Z';
+  'M 0 0 L 400 0 L 400 30 C 270 2, 130 2, 0 32 Z';
 
 export function AuthScreen({
   theme,
@@ -282,18 +282,20 @@ export function AuthScreen({
       className="relative h-screen w-screen overflow-hidden"
       style={{ backgroundColor: pal.deep }}
     >
-      {/* Subtle animated Paper Shader ambient layer inside the deep half */}
+      {/* Full-viewport animated Paper Shader flowing behind the deep form half */}
       <ShaderBackdrop
         variant={shaderStyle}
         colors={theme.shaderColors}
-        speed={Math.max(0.12, shaderSpeed)}
-        opacity={0.28}
+        speed={Math.max(0.28, shaderSpeed)}
+        distortion={0.9}
+        swirl={0.7}
+        opacity={0.62}
         className="pointer-events-none fixed inset-0 z-0"
       />
       <div
         className="pointer-events-none fixed inset-0 z-0"
         style={{
-          background: `radial-gradient(circle at 75% 25%, transparent 0%, ${pal.deep}cc 75%)`,
+          background: `radial-gradient(circle at 72% 30%, transparent 0%, ${pal.deep}55 70%, ${pal.deep}b3 100%)`,
         }}
       />
 
@@ -317,12 +319,6 @@ export function AuthScreen({
             fill={pal.light}
           />
         </svg>
-
-        {/* Mobile background fallback */}
-        <div
-          className="pointer-events-none absolute inset-0 z-0 lg:hidden"
-          style={{ backgroundColor: pal.deep }}
-        />
 
         {/* Content Grid */}
         <div className="relative z-10 grid h-full w-full grid-cols-1 overflow-y-auto lg:grid-cols-2 lg:overflow-hidden">
@@ -409,57 +405,73 @@ export function AuthScreen({
               isSignup ? 'lg:order-1 lg:pr-20 xl:pr-24' : 'lg:order-2 lg:pl-20 xl:pl-24'
             } text-white`}
           >
-            {/* Mobile / narrow-pane hero band: curved bright showcase with animated Stepped Terraces blueprint logo */}
-            <div
-              className="relative flex flex-col items-center justify-center overflow-hidden px-6 pb-12 pt-8 text-center lg:hidden"
-              style={{ backgroundColor: pal.light, color: pal.lightText }}
-            >
-              <motion.div
-                animate={{ scale: [0.94, 1.08, 0.94], opacity: [0.8, 1, 0.8] }}
-                transition={{ duration: 5, repeat: Infinity, ease: 'easeInOut' }}
-                className="pointer-events-none absolute h-52 w-52 rounded-full"
-                style={{
-                  background: `radial-gradient(circle, ${pal.aura} 0%, transparent 72%)`,
-                }}
-              />
-              <motion.div
-                key={`mobile-hero-${mode}`}
-                initial={{ opacity: 0, scale: 0.95, y: 6 }}
-                animate={{ opacity: contentVisible ? 1 : 0, scale: contentVisible ? 1 : 0.96, y: contentVisible ? 0 : 6 }}
-                transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
-                className="relative flex flex-col items-center"
+            {/* Mobile / narrow-pane hero band: curved bright showcase sitting directly over the live animated shader */}
+            <div className="relative lg:hidden">
+              <div
+                className="relative flex flex-col items-center justify-center overflow-hidden px-6 pb-4 pt-8 text-center"
+                style={{ backgroundColor: pal.light, color: pal.lightText }}
               >
                 <motion.div
-                  animate={{ y: [0, -4, 0] }}
-                  transition={{ duration: 4.6, repeat: Infinity, ease: 'easeInOut' }}
-                  className="flex h-28 w-28 items-center justify-center"
+                  animate={{ scale: [0.94, 1.08, 0.94], opacity: [0.8, 1, 0.8] }}
+                  transition={{ duration: 5, repeat: Infinity, ease: 'easeInOut' }}
+                  className="pointer-events-none absolute h-52 w-52 rounded-full"
+                  style={{
+                    background: `radial-gradient(circle, ${pal.aura} 0%, transparent 72%)`,
+                  }}
+                />
+                <motion.div
+                  key={`mobile-hero-${mode}`}
+                  initial={{ opacity: 0, scale: 0.95, y: 6 }}
+                  animate={{ opacity: contentVisible ? 1 : 0, scale: contentVisible ? 1 : 0.96, y: contentVisible ? 0 : 6 }}
+                  transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+                  className="relative flex flex-col items-center"
                 >
-                  <SlateLogo
-                    key={`mobile-hero-logo-${mode}`}
-                    size={108}
-                    inkColor={pal.lightText}
-                    motionMode="loading"
-                  />
+                  <motion.div
+                    animate={{ y: [0, -4, 0] }}
+                    transition={{ duration: 4.6, repeat: Infinity, ease: 'easeInOut' }}
+                    className="flex h-28 w-28 items-center justify-center"
+                  >
+                    <SlateLogo
+                      key={`mobile-hero-logo-${mode}`}
+                      size={108}
+                      inkColor={pal.lightText}
+                      motionMode="loading"
+                    />
+                  </motion.div>
+                  <h2
+                    className="font-display mt-2 text-2xl font-bold tracking-tight"
+                    style={{ color: pal.lightText }}
+                  >
+                    Slate
+                  </h2>
+                  <p
+                    className="mt-1 max-w-[260px] text-xs leading-relaxed"
+                    style={{ color: pal.lightMuted }}
+                  >
+                    A calm workspace for planning every day.
+                  </p>
                 </motion.div>
-                <h2
-                  className="font-display mt-2 text-2xl font-bold tracking-tight"
-                  style={{ color: pal.lightText }}
-                >
-                  Slate
-                </h2>
-                <p
-                  className="mt-1 max-w-[260px] text-xs leading-relaxed"
-                  style={{ color: pal.lightMuted }}
-                >
-                  A calm workspace for planning every day.
-                </p>
-              </motion.div>
 
-              {/* Soft curved wave transition that morphs & surges on Login <-> Register */}
+                {/* Subtle liquid ripple wash over the narrow hero when switching modes */}
+                {waveSweepKey > 0 && (
+                  <motion.div
+                    key={`mobile-sweep-${waveSweepKey}`}
+                    initial={{ y: '-100%', opacity: 0.22 }}
+                    animate={{ y: '100%', opacity: 0 }}
+                    transition={{ duration: 0.56, ease: [0.45, 0, 0.2, 1] }}
+                    className="pointer-events-none absolute inset-0"
+                    style={{
+                      background: `linear-gradient(180deg, transparent 0%, ${pal.btn}55 55%, transparent 100%)`,
+                    }}
+                  />
+                )}
+              </div>
+
+              {/* Downward curved wave filled with pal.light so live ShaderBackdrop shows cleanly right beneath it */}
               <svg
                 viewBox="0 0 400 40"
                 preserveAspectRatio="none"
-                className="pointer-events-none absolute -bottom-px left-0 h-10 w-full"
+                className="pointer-events-none -mt-px block h-10 w-full"
                 aria-hidden="true"
               >
                 <motion.path
@@ -470,23 +482,9 @@ export function AuthScreen({
                     times: Array.isArray(mobileWaveD) ? [0, 0.42, 1] : undefined,
                     ease: [0.45, 0, 0.2, 1],
                   }}
-                  fill={pal.deep}
+                  fill={pal.light}
                 />
               </svg>
-
-              {/* Subtle liquid ripple wash over the narrow hero when switching modes */}
-              {waveSweepKey > 0 && (
-                <motion.div
-                  key={`mobile-sweep-${waveSweepKey}`}
-                  initial={{ y: '-100%', opacity: 0.22 }}
-                  animate={{ y: '100%', opacity: 0 }}
-                  transition={{ duration: 0.56, ease: [0.45, 0, 0.2, 1] }}
-                  className="pointer-events-none absolute inset-0"
-                  style={{
-                    background: `linear-gradient(180deg, transparent 0%, ${pal.btn}55 55%, transparent 100%)`,
-                  }}
-                />
-              )}
             </div>
 
             <div className="mx-auto flex w-full max-w-[360px] flex-1 flex-col justify-center px-7 pb-6 pt-6 sm:px-10 lg:px-0 lg:py-0">
@@ -518,7 +516,7 @@ export function AuthScreen({
                             value={name}
                             onChange={(e) => setName(e.target.value)}
                             placeholder="Enter your name"
-                            className="w-full rounded-full border border-white/12 bg-black/25 py-2.5 pl-10 pr-4 text-xs text-white placeholder:text-white/40 transition focus:border-white/45 focus:outline-none focus:ring-2 focus:ring-white/15"
+                            className="w-full rounded-full border border-white/15 bg-black/35 py-2.5 pl-10 pr-4 text-xs text-white placeholder:text-white/45 backdrop-blur-md transition focus:border-white/50 focus:outline-none focus:ring-2 focus:ring-white/20"
                           />
                         </div>
                       </motion.div>
@@ -537,7 +535,7 @@ export function AuthScreen({
                         onChange={(e) => setEmail(e.target.value)}
                         placeholder="you@example.com"
                         autoComplete="email"
-                        className="w-full rounded-full border border-white/12 bg-black/25 py-2.5 pl-10 pr-4 text-xs text-white placeholder:text-white/40 transition focus:border-white/45 focus:outline-none focus:ring-2 focus:ring-white/15"
+                        className="w-full rounded-full border border-white/15 bg-black/35 py-2.5 pl-10 pr-4 text-xs text-white placeholder:text-white/45 backdrop-blur-md transition focus:border-white/50 focus:outline-none focus:ring-2 focus:ring-white/20"
                       />
                     </div>
                   </div>
@@ -554,7 +552,7 @@ export function AuthScreen({
                         onChange={(e) => setPassword(e.target.value)}
                         placeholder="At least 6 characters"
                         autoComplete={isSignup ? 'new-password' : 'current-password'}
-                        className="w-full rounded-full border border-white/12 bg-black/25 py-2.5 pl-10 pr-10 text-xs text-white placeholder:text-white/40 transition focus:border-white/45 focus:outline-none focus:ring-2 focus:ring-white/15"
+                        className="w-full rounded-full border border-white/15 bg-black/35 py-2.5 pl-10 pr-10 text-xs text-white placeholder:text-white/45 backdrop-blur-md transition focus:border-white/50 focus:outline-none focus:ring-2 focus:ring-white/20"
                       />
                       <button
                         type="button"
