@@ -194,11 +194,25 @@
   body,
   #root {
     height: 100%;
+    --font-display: "Plus Jakarta Sans", "DM Sans", ui-sans-serif, system-ui, sans-serif;
+    --font-sans: "DM Sans", "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+    --font-serif: "Fraunces", ui-serif, Georgia, serif;
+    --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+    --display-tracking: -0.032em;
     background-color: rgb(var(--color-bg));
     color: rgb(var(--color-text));
-    font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
+    font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
     transition: background-color 280ms ease, color 220ms ease;
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    letter-spacing: var(--display-tracking);
   }
 
   * {
@@ -226,9 +240,33 @@
     font-variant-numeric: tabular-nums;
   }
 
+  .font-display {
+    font-family: var(--font-display);
+    letter-spacing: var(--display-tracking);
+  }
+
+  .metric-value {
+    font-family: var(--font-display);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.04em;
+    line-height: 1;
+  }
+
+  /* Tactile paper/film micro-grain overlay to lift glass off flat digital gradients */
+  .surface-grain {
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.88' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.55'/%3E%3C/svg%3E");
+    background-size: 180px 180px;
+    mix-blend-mode: overlay;
+    opacity: 0.085;
+  }
+
   .canvas-grid {
-    background-image: radial-gradient(var(--grain-dot) 1px, transparent 1px);
-    background-size: 24px 24px;
+    background-image:
+      linear-gradient(to right, var(--grain-dot) 1px, transparent 1px),
+      linear-gradient(to bottom, var(--grain-dot) 1px, transparent 1px);
+    background-size: 44px 44px;
+    mask-image: radial-gradient(ellipse at center, black 35%, transparent 92%);
+    -webkit-mask-image: radial-gradient(ellipse at center, black 35%, transparent 92%);
   }
 
   /* Plane 1: etched/smoked glass recessed groove */
@@ -242,33 +280,34 @@
   /* Plane 2: optical Liquid Glass bento pane with beveled catchlight & diagonal sheen */
   .bento-card {
     position: relative;
-    border-radius: 1.4rem;
+    border-radius: 1.5rem;
     border: 1px solid var(--rim-side);
     border-top-color: var(--rim-top);
     border-left-color: var(--rim-top);
     border-bottom-color: var(--rim-bottom);
     background-color: rgb(var(--color-surface) / var(--glass-alpha, 0.38));
     background-image: var(--glass-sheen);
-    backdrop-filter: blur(28px) saturate(190%) brightness(1.04);
-    -webkit-backdrop-filter: blur(28px) saturate(190%) brightness(1.04);
+    backdrop-filter: blur(30px) saturate(195%) brightness(1.05);
+    -webkit-backdrop-filter: blur(30px) saturate(195%) brightness(1.05);
     box-shadow:
       inset 0 1px 0 0 var(--rim-top),
-      inset 1px 0 0 0 rgba(255, 255, 255, 0.08),
+      inset 1px 0 0 0 rgba(255, 255, 255, 0.1),
       inset 0 -1px 0 0 var(--rim-bottom),
       var(--card-shadow);
     transition:
       border-color 220ms ease,
       box-shadow 260ms ease,
-      transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+      transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
       background-color 220ms ease;
   }
 
   .bento-card:hover {
-    border-color: rgb(var(--glow-rgb) / 0.42);
+    border-color: rgb(var(--glow-rgb) / 0.45);
     border-top-color: var(--rim-top);
     box-shadow:
       inset 0 1px 0 0 var(--rim-top),
-      inset 1px 0 0 0 rgba(255, 255, 255, 0.14),
+      inset 1px 0 0 0 rgba(255, 255, 255, 0.16),
+      inset 0 -1px 0 0 rgb(var(--glow-rgb) / 0.12),
       var(--card-shadow-hover);
   }
 
@@ -287,9 +326,12 @@
 
   .btn-primary {
     @apply inline-flex items-center justify-center gap-1.5 rounded-xl bg-accent px-3.5 py-2 text-sm font-semibold text-accent-fg transition hover:brightness-105 active:scale-[0.97] disabled:opacity-50;
+    font-family: var(--font-display);
+    letter-spacing: -0.01em;
     box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.28),
-      0 2px 10px -2px rgba(0, 0, 0, 0.28);
+      inset 0 1px 0 rgba(255, 255, 255, 0.38),
+      inset 0 -1px 0 rgba(0, 0, 0, 0.12),
+      0 6px 18px -6px rgb(var(--glow-rgb) / 0.55);
   }
 
   .btn-ghost {

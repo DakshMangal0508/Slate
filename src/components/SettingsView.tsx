@@ -16,6 +16,7 @@ import {
   ShieldCheck,
   SlidersHorizontal,
   Trash2,
+  Type,
   Upload,
   UserCheck,
   Volume2,
@@ -23,6 +24,7 @@ import {
 import { useEffect, useRef, useState } from 'react';
 import { exportAsJson, exportAsMarkdown } from '../lib/storage';
 import { getSupabaseClient, isSupabaseConfigured } from '../lib/supabase';
+import { FONT_PAIRINGS } from '../lib/fonts';
 import type { GoogleCalendarOption } from '../lib/sync';
 import { getThemeDef, THEMES, type ThemeId } from '../lib/themes';
 import { sendDesktopNotification, type PlatformInfo } from '../platform/bridge';
@@ -741,6 +743,63 @@ export function SettingsView({
               ))}
             </div>
           </div>
+        </div>
+      </SpotlightCard>
+
+      {/* Typography / Font Pairing Gallery */}
+      <SpotlightCard className="p-5">
+        <div className="mb-4 flex items-center gap-2">
+          <Type className="h-4 w-4 text-accent" />
+          <div>
+            <h2 className="text-sm font-semibold">Typography</h2>
+            <p className="text-xs text-muted">
+              Switch Slate&apos;s display and body font pairing across every screen.
+            </p>
+          </div>
+        </div>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {FONT_PAIRINGS.map((pair) => {
+            const active = (profile.fontPairing ?? 'modern') === pair.id;
+            return (
+              <button
+                key={pair.id}
+                type="button"
+                onClick={() => onUpdateProfile({ fontPairing: pair.id })}
+                className={`group flex flex-col justify-between rounded-2xl border p-4 text-left transition ${
+                  active
+                    ? 'border-accent bg-accent-soft/40 ring-2 ring-accent/25'
+                    : 'border-border/70 bg-bg/50 hover:border-accent/45 hover:bg-bg/75'
+                }`}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <span
+                    className="text-3xl font-semibold leading-none text-text"
+                    style={{
+                      fontFamily: pair.displayStack,
+                      letterSpacing: pair.displayTracking,
+                    }}
+                  >
+                    Aa
+                  </span>
+                  {active && <Check className="h-4 w-4 shrink-0 text-accent" />}
+                </div>
+                <div className="mt-4 space-y-0.5">
+                  <div
+                    className="text-sm font-semibold text-text"
+                    style={{ fontFamily: pair.displayStack }}
+                  >
+                    {pair.name}
+                  </div>
+                  <div
+                    className="text-[11px] text-muted"
+                    style={{ fontFamily: pair.sansStack }}
+                  >
+                    {pair.displayName} + {pair.bodyName}
+                  </div>
+                </div>
+              </button>
+            );
+          })}
         </div>
       </SpotlightCard>
 

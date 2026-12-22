@@ -57,6 +57,7 @@ const SettingsView = lazy(() =>
   import('./components/SettingsView').then((m) => ({ default: m.SettingsView }))
 );
 import { applyTheme, getThemeDef } from './lib/themes';
+import { applyFontPairing } from './lib/fonts';
 import { getPlatformInfo, type PlatformInfo } from './platform/bridge';
 import type {
   AuthUser,
@@ -140,6 +141,10 @@ export function App() {
   useEffect(() => {
     applyTheme(state.profile.theme);
   }, [state.profile.theme]);
+
+  useEffect(() => {
+    applyFontPairing(state.profile.fontPairing);
+  }, [state.profile.fontPairing]);
 
   // Apply live glass card opacity slider token
   useEffect(() => {
@@ -1790,7 +1795,8 @@ export function App() {
               : 'linear-gradient(180deg, rgba(8,10,22,0.16) 0%, rgba(6,9,18,0.34) 100%)',
         }}
       />
-      <div className="canvas-grid pointer-events-none fixed inset-0 z-0 opacity-60" />
+      <div className="canvas-grid pointer-events-none fixed inset-0 z-0 opacity-75" />
+      <div className="surface-grain pointer-events-none fixed inset-0 z-0" />
 
       {/* Plane 3: Floating OS navigation dock */}
       <TopNavBar

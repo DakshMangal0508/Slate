@@ -84,7 +84,7 @@ export function TopNavBar({
           <SlateLogo size={22} motionMode="hover" />
         </div>
         <div className="flex items-baseline gap-2">
-          <span className="text-[18px] font-semibold tracking-tight text-text">
+          <span className="font-display text-[19px] font-bold tracking-tight text-text">
             Slate
           </span>
           <span className="tabular inline-flex items-center gap-0.5 rounded-full bg-accent-soft/90 px-1.5 py-0.5 text-[10px] font-bold text-accent backdrop-blur-md">

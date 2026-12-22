@@ -14,6 +14,8 @@ export type NavView =
   | 'templates'
   | 'settings';
 
+export type FontPairingId = 'modern' | 'grotesk' | 'editorial' | 'bricolage';
+
 export type ShaderVariant =
   | 'mesh'
   | 'grain'
@@ -42,6 +44,7 @@ export interface Profile {
   workdayStartHour: number;
   workdayEndHour: number;
   theme: ThemeId;
+  fontPairing?: FontPairingId;
   shaderStyle: ShaderVariant;
   shaderSpeed: number; // 0..1
   glassOpacity: number; // 0.55..0.96

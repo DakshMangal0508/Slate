@@ -78,7 +78,7 @@ export function GardenHeroBanner({
           <p className="text-xs font-medium text-white/80">
             {formatLongDate(dateStr)} — {habitsCompleted} of {habitsTotal} habits done
           </p>
-          <h1 className="mt-1 text-3xl font-semibold tracking-tight text-white">
+          <h1 className="font-display mt-1 text-4xl font-bold leading-[1.06] tracking-tight text-white sm:text-[42px]">
             {isToday ? `${getGreeting()}, ${displayName}` : formatLongDate(dateStr)}
           </h1>
           <input

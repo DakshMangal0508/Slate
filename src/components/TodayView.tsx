@@ -579,7 +579,7 @@ export function TodayView({
               primaryColor={theme.accentHex}
               secondaryColor={theme.accent2Hex}
             >
-              <span className="tabular text-xl font-bold leading-none">{overallPercent}%</span>
+              <span className="metric-value text-2xl font-bold">{overallPercent}%</span>
               <span className="mt-0.5 text-[9px] uppercase tracking-wider text-muted">
                 today
               </span>

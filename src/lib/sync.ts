@@ -7,6 +7,7 @@ import type {
   ExternalCalendarEvent,
   FocusGoal,
   FocusMilestone,
+  FontPairingId,
   Habit,
   HabitLog,
   HabitScheduleType,
@@ -56,6 +57,7 @@ function rowToProfile(userId: string, data: Record<string, unknown>): Partial<Pr
         ? Math.floor(Number(data.workday_end_min) / 60)
         : undefined,
     theme: (data.theme as ThemeId) ?? undefined,
+    fontPairing: (data.font_pairing as FontPairingId) ?? undefined,
     shaderStyle: (data.shader_style as ShaderVariant) ?? undefined,
     shaderSpeed:
       data.shader_speed !== null && data.shader_speed !== undefined
@@ -80,7 +82,7 @@ export async function pullRemoteProfile(userId: string): Promise<Partial<Profile
   const { data, error } = await client
     .from('profiles')
     .select(
-      'display_name, timezone, day_start_hour, water_goal_ml, water_unit, workday_start_min, workday_end_min, theme, shader_style, shader_speed, glass_opacity, sound_enabled, focus_year_title, has_completed_onboarding, streak_freeze_balance, updated_at'
+      'display_name, timezone, day_start_hour, water_goal_ml, water_unit, workday_start_min, workday_end_min, theme, font_pairing, shader_style, shader_speed, glass_opacity, sound_enabled, focus_year_title, has_completed_onboarding, streak_freeze_balance, updated_at'
     )
     .eq('id', userId)
     .maybeSingle();
@@ -102,6 +104,7 @@ export async function pushRemoteProfile(userId: string, patch: Partial<Profile>)
   if (patch.workdayStartHour !== undefined) row.workday_start_min = patch.workdayStartHour * 60;
   if (patch.workdayEndHour !== undefined) row.workday_end_min = patch.workdayEndHour * 60;
   if (patch.theme !== undefined) row.theme = patch.theme;
+  if (patch.fontPairing !== undefined) row.font_pairing = patch.fontPairing;
   if (patch.shaderStyle !== undefined) row.shader_style = patch.shaderStyle;
   if (patch.shaderSpeed !== undefined) row.shader_speed = patch.shaderSpeed;
   if (patch.glassOpacity !== undefined) row.glass_opacity = patch.glassOpacity;

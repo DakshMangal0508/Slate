@@ -445,7 +445,7 @@ export function AuthScreen({
                 animate={{ opacity: contentVisible ? 1 : 0, y: contentVisible ? 0 : 6 }}
                 transition={{ duration: contentVisible ? 0.26 : 0.14, ease: [0.22, 1, 0.36, 1] }}
               >
-                <h1 className="mb-6 font-serif text-4xl font-semibold tracking-tight text-white">
+                <h1 className="mb-6 font-display text-[40px] font-bold leading-none tracking-tight text-white">
                   {isSignup ? 'Register' : 'Login'}
                 </h1>
 
