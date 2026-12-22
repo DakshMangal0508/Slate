@@ -3,7 +3,6 @@ import {
   ArrowRight,
   Eye,
   EyeOff,
-  LayoutGrid,
   Lock,
   Mail,
   User,
@@ -15,6 +14,7 @@ import type { ThemeDefinition } from '../lib/themes';
 import type { AuthUser, ShaderVariant } from '../types/planner';
 import { MagneticButton, PillGlideGroup } from './MicroInteractions';
 import { ShaderBackdrop } from './ShaderBackdrop';
+import { SlateLogo } from './SlateLogo';
 
 interface AuthScreenProps {
   theme: ThemeDefinition;
@@ -191,13 +191,13 @@ export function AuthScreen({
         {/* Brand header */}
         <div className="mb-6 flex flex-col items-center text-center">
           <div
-            className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-accent text-accent-fg"
+            className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl border border-white/15 bg-surface/90 backdrop-blur-md"
             style={{
               boxShadow:
-                'inset 0 1px 0 rgba(255,255,255,0.45), 0 14px 32px -8px rgb(var(--glow-rgb) / 0.75)',
+                'inset 0 1px 0 rgba(255,255,255,0.25), 0 16px 32px -10px rgb(var(--glow-rgb) / 0.55)',
             }}
           >
-            <LayoutGrid className="h-6 w-6" />
+            <SlateLogo size={32} />
           </div>
           <h1 className="text-3xl font-semibold tracking-tight">Slate</h1>
           <p className="mt-1 text-xs text-muted">

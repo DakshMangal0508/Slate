@@ -4,7 +4,6 @@ import {
   ArrowRight,
   Check,
   Droplets,
-  LayoutGrid,
   Star,
 } from 'lucide-react';
 import { useState } from 'react';
@@ -12,6 +11,7 @@ import { THEMES, type ThemeDefinition, type ThemeId } from '../lib/themes';
 import type { Profile, ShaderVariant, WaterUnit } from '../types/planner';
 import { PillGlideGroup, ProgressMorphButton } from './MicroInteractions';
 import { SHADER_OPTIONS, ShaderBackdrop } from './ShaderBackdrop';
+import { SlateLogo } from './SlateLogo';
 
 interface OnboardingCompletionPayload {
   displayName: string;
@@ -119,8 +119,8 @@ export function OnboardingFlow({
         {/* Top bar */}
         <div className="mb-5 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-accent text-accent-fg shadow-sm">
-              <LayoutGrid className="h-4 w-4" />
+            <div className="flex h-8 w-8 items-center justify-center rounded-xl border border-white/10 bg-surface/90 shadow-sm">
+              <SlateLogo size={22} />
             </div>
             <div>
               <div className="font-serif text-lg font-semibold leading-none">

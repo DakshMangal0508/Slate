@@ -20,6 +20,7 @@ import {
 import { motion } from 'motion/react';
 import type { NavView } from '../types/planner';
 import { MagneticButton, OriginAwareMenu } from './MicroInteractions';
+import { SlateLogo } from './SlateLogo';
 
 interface TopNavBarProps {
   activeView: NavView;
@@ -74,13 +75,13 @@ export function TopNavBar({
         className="group flex items-center gap-2.5 text-left transition active:scale-[0.98]"
       >
         <div
-          className="flex h-8 w-8 items-center justify-center rounded-xl bg-accent text-accent-fg transition group-hover:scale-105"
+          className="flex h-8 w-8 items-center justify-center rounded-xl border border-white/10 bg-surface/85 backdrop-blur-md transition group-hover:scale-105"
           style={{
             boxShadow:
-              'inset 0 1px 0 rgba(255,255,255,0.4), 0 8px 22px -6px rgb(var(--glow-rgb) / 0.7)',
+              'inset 0 1px 0 rgba(255,255,255,0.22), 0 8px 20px -8px rgb(var(--glow-rgb) / 0.5)',
           }}
         >
-          <LayoutGrid className="h-4 w-4" />
+          <SlateLogo size={22} />
         </div>
         <div className="flex items-baseline gap-2">
           <span className="text-[18px] font-semibold tracking-tight text-text">
