@@ -553,8 +553,8 @@ export async function pullCalendarData(userId: string): Promise<{
 
   const connections: CalendarConnection[] = (connsRes.data ?? []).map((c) => ({
     id: c.id,
-    provider: c.provider as 'google' | 'outlook' | 'ics',
-    displayName: c.display_name ?? 'Google Calendar',
+    provider: c.provider as 'google' | 'apple' | 'outlook' | 'ics',
+    displayName: c.display_name ?? 'Calendar',
     color: c.color ?? '#38BDF8',
     lastSyncedAt: c.last_synced_at ?? null,
     isEnabled: Boolean(c.is_enabled),
@@ -593,7 +593,55 @@ export async function invokeCalendarSync(payload: {
 }): Promise<{ ok: boolean; syncedCount?: number; error?: string }> {
   const client = getSupabaseClient();
   if (!client) return { ok: false, error: 'Supabase not configured.' };
-  const { data, error } = await client.functions.invoke('sync-calendar', { body: payload });
+  const normalized = payload.icsUrl
+    ? { ...payload, icsUrl: payload.icsUrl.trim().replace(/^webcal:\/\//i, 'https://') }
+    : payload;
+  const { data, error } = await client.functions.invoke('sync-calendar', { body: normalized });
+  if (error) return { ok: false, error: error.message };
+  return data as { ok: boolean; syncedCount?: number; error?: string };
+}
+
+export async function invokeGoogleCalendarOAuth(payload: {
+  action: 'start' | 'sync' | 'disconnect';
+  redirectTo?: string;
+  connectionId?: string;
+}): Promise<{
+  ok: boolean;
+  configured?: boolean;
+  url?: string;
+  callbackUrl?: string;
+  syncedCount?: number;
+  error?: string;
+}> {
+  const client = getSupabaseClient();
+  if (!client) return { ok: false, error: 'Supabase not configured.' };
+  const { data, error } = await client.functions.invoke('google-calendar-oauth', {
+    body: payload,
+  });
+  if (error) return { ok: false, error: error.message };
+  return data as {
+    ok: boolean;
+    configured?: boolean;
+    url?: string;
+    callbackUrl?: string;
+    syncedCount?: number;
+    error?: string;
+  };
+}
+
+export async function invokeAppleCalendarSync(payload: {
+  action: 'connect' | 'sync' | 'disconnect';
+  appleId?: string;
+  appPassword?: string;
+  displayName?: string;
+  color?: string;
+  connectionId?: string;
+}): Promise<{ ok: boolean; syncedCount?: number; error?: string }> {
+  const client = getSupabaseClient();
+  if (!client) return { ok: false, error: 'Supabase not configured.' };
+  const { data, error } = await client.functions.invoke('apple-calendar-sync', {
+    body: payload,
+  });
   if (error) return { ok: false, error: error.message };
   return data as { ok: boolean; syncedCount?: number; error?: string };
 }

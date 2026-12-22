@@ -228,7 +228,7 @@ export interface Book {
 
 export interface CalendarConnection {
   id: string;
-  provider: 'google' | 'outlook' | 'ics';
+  provider: 'google' | 'apple' | 'outlook' | 'ics';
   displayName: string;
   color: string;
   lastSyncedAt: string | null;

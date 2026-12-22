@@ -2,8 +2,10 @@ import {
   Bell,
   Calendar,
   Check,
+  ChevronDown,
   Cloud,
   Download,
+  ExternalLink,
   LogOut,
   Palette,
   RefreshCw,
@@ -37,9 +39,16 @@ interface SettingsViewProps {
   onReplayOnboarding: () => void;
   onSignOut: () => void;
   onSyncNow: () => void;
+  onStartGoogleOAuth: () => Promise<{ error?: string; callbackUrl?: string }>;
+  onConnectAppleCalendar: (
+    appleId: string,
+    appPassword: string,
+    displayName: string,
+    color: string
+  ) => Promise<string | null>;
   onConnectCalendarUrl: (icsUrl: string, displayName: string, color: string) => Promise<string | null>;
   onSyncCalendars: () => Promise<void>;
-  onDisconnectCalendar: (connectionId: string) => Promise<void>;
+  onDisconnectCalendar: (connectionId: string, provider: string) => Promise<void>;
   onImportLocalIcs: (file: File) => Promise<void>;
   onResetDemoData: () => void;
 }
@@ -60,6 +69,8 @@ export function SettingsView({
   onReplayOnboarding,
   onSignOut,
   onSyncNow,
+  onStartGoogleOAuth,
+  onConnectAppleCalendar,
   onConnectCalendarUrl,
   onSyncCalendars,
   onDisconnectCalendar,
@@ -68,18 +79,53 @@ export function SettingsView({
 }: SettingsViewProps) {
   const [notifStatus, setNotifStatus] = useState<string | null>(null);
   const [icsUrl, setIcsUrl] = useState('');
-  const [calName, setCalName] = useState('Google Calendar');
+  const [calName, setCalName] = useState('External Calendar');
   const [calColor, setCalColor] = useState('#38BDF8');
   const [calError, setCalError] = useState<string | null>(null);
+  const [oauthCallbackHint, setOauthCallbackHint] = useState<string | null>(null);
   const [calBusy, setCalBusy] = useState(false);
+  const [appleOpen, setAppleOpen] = useState(false);
+  const [appleId, setAppleId] = useState('');
+  const [appPassword, setAppPassword] = useState('');
+  const [appleBusy, setAppleBusy] = useState(false);
+  const [showAdvancedIcs, setShowAdvancedIcs] = useState(false);
   const isCloudSignedIn = state.authUser?.mode === 'supabase';
+
+  const handleGoogleOneClick = async () => {
+    setCalError(null);
+    setOauthCallbackHint(null);
+    setCalBusy(true);
+    const res = await onStartGoogleOAuth();
+    setCalBusy(false);
+    if (res.error) setCalError(res.error);
+    if (res.callbackUrl) setOauthCallbackHint(res.callbackUrl);
+  };
+
+  const handleAppleConnect = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!appleId.trim() || !appPassword.trim()) return;
+    setCalError(null);
+    setAppleBusy(true);
+    const err = await onConnectAppleCalendar(
+      appleId.trim(),
+      appPassword.trim(),
+      'Apple Calendar',
+      '#F87171'
+    );
+    setAppleBusy(false);
+    if (err) setCalError(err);
+    else {
+      setAppPassword('');
+      setAppleOpen(false);
+    }
+  };
 
   const handleConnectCal = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!icsUrl.trim()) return;
     setCalError(null);
     setCalBusy(true);
-    const err = await onConnectCalendarUrl(icsUrl.trim(), calName.trim() || 'Google Calendar', calColor);
+    const err = await onConnectCalendarUrl(icsUrl.trim(), calName.trim() || 'External Calendar', calColor);
     setCalBusy(false);
     if (err) setCalError(err);
     else setIcsUrl('');
@@ -486,87 +532,149 @@ export function SettingsView({
         </SpotlightCard>
       </section>
 
-      {/* Google Calendar Sync */}
+      {/* Calendar Sync — 1-click Google OAuth2 + Apple Calendar (iCloud) + Advanced iCal/.ics */}
       <SpotlightCard className="space-y-4 p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Calendar className="h-4 w-4 text-water" />
             <div>
-              <h2 className="text-sm font-semibold">Google Calendar Sync</h2>
+              <h2 className="text-sm font-semibold">Calendar Sync</h2>
               <p className="text-xs text-muted">
-                Show Google Calendar events alongside your focus blocks on Today and Week.
+                Display Google and Apple Calendar events alongside your focus blocks on Today and Week.
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-2">
-            <label className="btn-ghost cursor-pointer text-xs">
-              <Upload className="h-3.5 w-3.5" /> Import .ics
-              <input
-                type="file"
-                accept=".ics,text/calendar"
-                className="hidden"
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  if (file) onImportLocalIcs(file);
-                  e.target.value = '';
-                }}
-              />
-            </label>
-            {isCloudSignedIn && state.calendarConnections.length > 0 && (
-              <ProgressMorphButton
-                label="Refresh feeds"
-                doneLabel="Updated"
-                icon={<RefreshCw className="h-3.5 w-3.5" />}
-                onAction={onSyncCalendars}
-                className="btn-ghost text-xs"
-              />
-            )}
+          {isCloudSignedIn && state.calendarConnections.length > 0 && (
+            <ProgressMorphButton
+              label="Refresh all"
+              doneLabel="Updated"
+              icon={<RefreshCw className="h-3.5 w-3.5" />}
+              onAction={onSyncCalendars}
+              className="btn-ghost text-xs"
+            />
+          )}
+        </div>
+
+        {/* Primary 1-click provider cards */}
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          {/* Google Calendar (One-click OAuth2) */}
+          <div className="surface-well flex flex-col justify-between gap-3 rounded-2xl p-4">
+            <div>
+              <div className="flex items-center justify-between">
+                <span className="text-sm font-semibold text-text">Google Calendar</span>
+                <span className="rounded-full bg-water/15 px-2 py-0.5 text-[10px] font-semibold text-water">
+                  OAuth 2.0
+                </span>
+              </div>
+              <p className="mt-1 text-xs text-muted">
+                One-click sign-in with your Google account. Refresh tokens stay server-side in Supabase.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={handleGoogleOneClick}
+              disabled={!isCloudSignedIn || calBusy}
+              className="btn-primary w-full text-xs"
+            >
+              <Calendar className="h-3.5 w-3.5" />
+              {calBusy ? 'Starting Google sign-in...' : 'Connect Google Calendar'}
+            </button>
+          </div>
+
+          {/* Apple Calendar (iCloud CalDAV) */}
+          <div className="surface-well flex flex-col justify-between gap-3 rounded-2xl p-4">
+            <div>
+              <div className="flex items-center justify-between">
+                <span className="text-sm font-semibold text-text">Apple Calendar</span>
+                <span className="rounded-full bg-surface-2/80 px-2 py-0.5 text-[10px] font-semibold text-muted">
+                  iCloud CalDAV
+                </span>
+              </div>
+              <p className="mt-1 text-xs text-muted">
+                Connect your iCloud Calendar with an Apple app-specific password. Native EventKit is queued for macOS &amp; iOS.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setCalError(null);
+                setAppleOpen((o) => !o);
+              }}
+              disabled={!isCloudSignedIn}
+              className="btn-ghost w-full text-xs"
+            >
+              <Calendar className="h-3.5 w-3.5 text-danger" />
+              {appleOpen ? 'Hide iCloud form' : 'Connect Apple Calendar'}
+            </button>
           </div>
         </div>
 
-        {/* Connect Google Calendar iCal secret URL (works via deployed Supabase Edge Function) */}
-        <form onSubmit={handleConnectCal} className="grid grid-cols-1 gap-2 sm:grid-cols-12">
-          <input
-            value={icsUrl}
-            onChange={(e) => setIcsUrl(e.target.value)}
-            placeholder="https://calendar.google.com/calendar/ical/.../basic.ics"
-            className="input-field text-xs sm:col-span-6"
-          />
-          <input
-            value={calName}
-            onChange={(e) => setCalName(e.target.value)}
-            placeholder="Calendar name"
-            className="input-field text-xs sm:col-span-3"
-          />
-          <div className="flex items-center gap-2 sm:col-span-3">
-            <input
-              type="color"
-              value={calColor}
-              onChange={(e) => setCalColor(e.target.value)}
-              className="h-9 w-9 shrink-0 cursor-pointer rounded-lg border border-border bg-transparent p-0.5"
-              title="Calendar event color"
-            />
-            <button
-              type="submit"
-              disabled={!isCloudSignedIn || calBusy || !icsUrl.trim()}
-              className="btn-primary flex-1 text-xs"
-            >
-              {calBusy ? 'Linking...' : 'Connect'}
-            </button>
-          </div>
-        </form>
+        {/* Apple Calendar compact CalDAV form */}
+        {appleOpen && (
+          <form
+            onSubmit={handleAppleConnect}
+            className="surface-well space-y-3 rounded-2xl border border-border/50 p-4"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="font-semibold text-text">iCloud CalDAV credentials</span>
+              <a
+                href="https://account.apple.com/account/manage"
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1 text-[11px] font-medium text-accent hover:underline"
+              >
+                Create app-specific password <ExternalLink className="h-3 w-3" />
+              </a>
+            </div>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <input
+                type="email"
+                value={appleId}
+                onChange={(e) => setAppleId(e.target.value)}
+                placeholder="Apple ID (e.g. name@icloud.com)"
+                className="input-field text-xs"
+              />
+              <input
+                type="password"
+                value={appPassword}
+                onChange={(e) => setAppPassword(e.target.value)}
+                placeholder="xxxx-xxxx-xxxx-xxxx"
+                className="input-field text-xs"
+              />
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[10px] text-muted">
+                Stored in Supabase private schema only—never saved in browser storage.
+              </span>
+              <button
+                type="submit"
+                disabled={appleBusy || !appleId.trim() || !appPassword.trim()}
+                className="btn-primary shrink-0 text-xs"
+              >
+                {appleBusy ? 'Connecting...' : 'Save & sync iCloud'}
+              </button>
+            </div>
+          </form>
+        )}
 
         {calError && (
-          <div className="rounded-xl border border-danger/35 bg-danger/10 px-3 py-2 text-xs text-danger">
-            {calError}
+          <div className="space-y-1.5 rounded-xl border border-danger/35 bg-danger/10 px-3 py-2.5 text-xs text-danger">
+            <div>{calError}</div>
+            {oauthCallbackHint && (
+              <div className="font-mono text-[10px] text-text/90">
+                Redirect URI: <strong>{oauthCallbackHint}</strong>
+              </div>
+            )}
           </div>
         )}
 
-        <p className="text-[11px] text-muted">
-          Find this URL in Google Calendar under <strong>Settings → your calendar → Integrate calendar → Secret address in iCal format</strong>.
-          {!isCloudSignedIn && ' Sign in to your Supabase account above to sync live URLs, or use Import .ics offline.'}
-        </p>
+        {!isCloudSignedIn && (
+          <p className="text-[11px] text-muted">
+            Sign in with your Supabase account above to connect Google or Apple Calendar. You can also import an `.ics` file below offline.
+          </p>
+        )}
 
+        {/* Connected calendars */}
         {state.calendarConnections.length > 0 && (
           <div className="space-y-2 border-t border-border/50 pt-3">
             {state.calendarConnections.map((conn) => {
@@ -594,7 +702,7 @@ export function SettingsView({
                     </div>
                   </div>
                   <HoldToConfirmButton
-                    onConfirm={() => onDisconnectCalendar(conn.id)}
+                    onConfirm={() => onDisconnectCalendar(conn.id, conn.provider)}
                     confirmLabel="Hold..."
                     durationMs={750}
                     className="inline-flex items-center gap-1 rounded-lg border border-danger/25 px-2.5 py-1 text-[10px] font-medium text-danger hover:border-danger/50"
@@ -606,6 +714,68 @@ export function SettingsView({
             })}
           </div>
         )}
+
+        {/* Collapsible Advanced: webcal:// / iCal URL or local .ics file */}
+        <div className="border-t border-border/50 pt-3">
+          <button
+            type="button"
+            onClick={() => setShowAdvancedIcs((s) => !s)}
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-muted transition hover:text-text"
+          >
+            <ChevronDown
+              className={`h-3.5 w-3.5 transition-transform ${showAdvancedIcs ? 'rotate-180' : ''}`}
+            />
+            Advanced: iCal / webcal URL or .ics file import
+          </button>
+
+          {showAdvancedIcs && (
+            <div className="mt-3 space-y-2.5">
+              <form onSubmit={handleConnectCal} className="grid grid-cols-1 gap-2 sm:grid-cols-12">
+                <input
+                  value={icsUrl}
+                  onChange={(e) => setIcsUrl(e.target.value)}
+                  placeholder="https:// or webcal:// calendar feed URL (.ics)"
+                  className="input-field text-xs sm:col-span-6"
+                />
+                <input
+                  value={calName}
+                  onChange={(e) => setCalName(e.target.value)}
+                  placeholder="Label"
+                  className="input-field text-xs sm:col-span-3"
+                />
+                <div className="flex items-center gap-2 sm:col-span-3">
+                  <input
+                    type="color"
+                    value={calColor}
+                    onChange={(e) => setCalColor(e.target.value)}
+                    className="h-9 w-9 shrink-0 cursor-pointer rounded-lg border border-border bg-transparent p-0.5"
+                    title="Calendar event color"
+                  />
+                  <button
+                    type="submit"
+                    disabled={!isCloudSignedIn || calBusy || !icsUrl.trim()}
+                    className="btn-ghost flex-1 text-xs"
+                  >
+                    Add feed
+                  </button>
+                </div>
+              </form>
+              <label className="btn-ghost inline-flex cursor-pointer text-xs">
+                <Upload className="h-3.5 w-3.5" /> Import local .ics file
+                <input
+                  type="file"
+                  accept=".ics,text/calendar"
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) onImportLocalIcs(file);
+                    e.target.value = '';
+                  }}
+                />
+              </label>
+            </div>
+          )}
+        </div>
       </SpotlightCard>
     </div>
   );

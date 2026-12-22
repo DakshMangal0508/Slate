@@ -25,7 +25,9 @@ import { buildEmptyState, buildSeedState, loadState, saveState } from './lib/sto
 import { computeAllStreaks, getDayPillarStatus } from './lib/streaks';
 import { getSupabaseClient, isSupabaseConfigured } from './lib/supabase';
 import {
+  invokeAppleCalendarSync,
   invokeCalendarSync,
+  invokeGoogleCalendarOAuth,
   pullAllRemoteState,
   pullCalendarData,
   pushAllLocalState,
@@ -1121,6 +1123,54 @@ export function App() {
     showToast(`Welcome to Slate, ${payload.displayName}`);
   };
 
+  const handleStartGoogleOAuth = async (): Promise<{
+    error?: string;
+    callbackUrl?: string;
+  }> => {
+    if (state.authUser?.mode !== 'supabase') {
+      return { error: 'Sign in with your Supabase account first.' };
+    }
+    const res = await invokeGoogleCalendarOAuth({
+      action: 'start',
+      redirectTo: window.location.origin,
+    });
+    if (res.ok && res.url) {
+      window.location.href = res.url;
+      return {};
+    }
+    return {
+      error: res.error ?? 'Could not start Google Calendar sign-in.',
+      callbackUrl: res.callbackUrl,
+    };
+  };
+
+  const handleConnectAppleCalendar = async (
+    appleId: string,
+    appPassword: string,
+    displayName: string,
+    color: string
+  ): Promise<string | null> => {
+    if (state.authUser?.mode !== 'supabase') {
+      return 'Sign in with your Supabase account first.';
+    }
+    const res = await invokeAppleCalendarSync({
+      action: 'connect',
+      appleId,
+      appPassword,
+      displayName,
+      color,
+    });
+    if (!res.ok) return res.error ?? 'Could not connect Apple Calendar.';
+    const cal = await pullCalendarData(state.authUser.id);
+    setState((prev) => ({
+      ...prev,
+      calendarConnections: cal.connections,
+      externalEvents: cal.events,
+    }));
+    showToast(`Synced ${res.syncedCount ?? 0} Apple Calendar events`);
+    return null;
+  };
+
   const handleConnectCalendarUrl = async (
     icsUrl: string,
     displayName: string,
@@ -1143,21 +1193,33 @@ export function App() {
 
   const handleSyncCalendars = async () => {
     if (state.authUser?.mode !== 'supabase') return;
-    const res = await invokeCalendarSync({ action: 'sync' });
-    if (res.ok) {
-      const cal = await pullCalendarData(state.authUser.id);
-      setState((prev) => ({
-        ...prev,
-        calendarConnections: cal.connections,
-        externalEvents: cal.events,
-      }));
-      showToast(`Refreshed ${res.syncedCount ?? 0} calendar events`);
-    }
+    const [icsRes, gRes, aRes] = await Promise.allSettled([
+      invokeCalendarSync({ action: 'sync' }),
+      invokeGoogleCalendarOAuth({ action: 'sync' }),
+      invokeAppleCalendarSync({ action: 'sync' }),
+    ]);
+    const total =
+      (icsRes.status === 'fulfilled' ? icsRes.value.syncedCount ?? 0 : 0) +
+      (gRes.status === 'fulfilled' ? gRes.value.syncedCount ?? 0 : 0) +
+      (aRes.status === 'fulfilled' ? aRes.value.syncedCount ?? 0 : 0);
+    const cal = await pullCalendarData(state.authUser.id);
+    setState((prev) => ({
+      ...prev,
+      calendarConnections: cal.connections,
+      externalEvents: cal.events,
+    }));
+    showToast(`Refreshed ${total} calendar events`);
   };
 
-  const handleDisconnectCalendar = async (connectionId: string) => {
+  const handleDisconnectCalendar = async (connectionId: string, provider: string) => {
     if (state.authUser?.mode === 'supabase' && !connectionId.startsWith('local-')) {
-      await invokeCalendarSync({ action: 'disconnect', connectionId });
+      if (provider === 'google') {
+        await invokeGoogleCalendarOAuth({ action: 'disconnect', connectionId });
+      } else if (provider === 'apple') {
+        await invokeAppleCalendarSync({ action: 'disconnect', connectionId });
+      } else {
+        await invokeCalendarSync({ action: 'disconnect', connectionId });
+      }
     }
     setState((prev) => ({
       ...prev,
@@ -1446,6 +1508,8 @@ export function App() {
                 }}
                 onSignOut={handleSignOut}
                 onSyncNow={handleSyncNow}
+                onStartGoogleOAuth={handleStartGoogleOAuth}
+                onConnectAppleCalendar={handleConnectAppleCalendar}
                 onConnectCalendarUrl={handleConnectCalendarUrl}
                 onSyncCalendars={handleSyncCalendars}
                 onDisconnectCalendar={handleDisconnectCalendar}
