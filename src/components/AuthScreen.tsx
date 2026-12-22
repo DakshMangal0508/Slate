@@ -383,19 +383,65 @@ export function AuthScreen({
 
           {/* Deep Form Half (swaps right <-> left) */}
           <div
-            className={`flex min-h-screen flex-col justify-between p-8 sm:p-10 lg:min-h-0 lg:h-full lg:p-12 xl:p-14 ${
+            className={`flex min-h-full flex-col justify-between lg:min-h-0 lg:h-full lg:p-12 xl:p-14 ${
               isSignup ? 'lg:order-1 lg:pr-20 xl:pr-24' : 'lg:order-2 lg:pl-20 xl:pl-24'
             } text-white`}
           >
-            {/* Mobile-only logo */}
-            <div className="mb-6 flex items-center gap-2.5 lg:hidden">
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/10">
-                <SlateLogo size={24} motionMode="entrance" />
-              </div>
-              <span className="text-xl font-semibold tracking-tight text-white">Slate</span>
+            {/* Mobile / narrow-pane hero band: curved bright showcase with blueprint Stepped Terraces logo */}
+            <div
+              className="relative flex flex-col items-center justify-center px-6 pb-10 pt-8 text-center lg:hidden"
+              style={{ backgroundColor: pal.light, color: pal.lightText }}
+            >
+              <div
+                className="pointer-events-none absolute h-48 w-48 rounded-full"
+                style={{
+                  background: `radial-gradient(circle, ${pal.aura} 0%, transparent 72%)`,
+                }}
+              />
+              <motion.div
+                key={`mobile-hero-${mode}`}
+                initial={{ opacity: 0, scale: 0.95, y: 6 }}
+                animate={{ opacity: contentVisible ? 1 : 0, scale: contentVisible ? 1 : 0.96, y: contentVisible ? 0 : 6 }}
+                transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+                className="relative flex flex-col items-center"
+              >
+                <div className="flex h-28 w-28 items-center justify-center">
+                  <SlateLogo
+                    key={`mobile-hero-logo-${mode}`}
+                    size={108}
+                    inkColor={pal.lightText}
+                    motionMode="blueprint"
+                  />
+                </div>
+                <h2
+                  className="font-display mt-2 text-2xl font-bold tracking-tight"
+                  style={{ color: pal.lightText }}
+                >
+                  Slate
+                </h2>
+                <p
+                  className="mt-1 max-w-[260px] text-xs leading-relaxed"
+                  style={{ color: pal.lightMuted }}
+                >
+                  A calm workspace for planning every day.
+                </p>
+              </motion.div>
+
+              {/* Soft curved wave transition into the deep form half */}
+              <svg
+                viewBox="0 0 400 28"
+                preserveAspectRatio="none"
+                className="pointer-events-none absolute -bottom-px left-0 h-7 w-full"
+                aria-hidden="true"
+              >
+                <path
+                  d="M0,10 C110,30 290,-4 400,14 L400,28 L0,28 Z"
+                  fill={pal.deep}
+                />
+              </svg>
             </div>
 
-            <div className="my-auto mx-auto w-full max-w-[360px]">
+            <div className="mx-auto flex w-full max-w-[360px] flex-1 flex-col justify-center px-7 pb-6 pt-6 sm:px-10 lg:px-0 lg:py-0">
               <motion.div
                 key={`form-wrap-${mode}`}
                 initial={{ opacity: 0, y: 8 }}
@@ -542,7 +588,7 @@ export function AuthScreen({
             <motion.div
               animate={{ opacity: contentVisible ? 1 : 0 }}
               transition={{ duration: 0.28 }}
-              className="mt-6 flex flex-wrap items-center justify-between gap-2 text-[10px] text-white/50"
+              className="flex flex-wrap items-center justify-between gap-2 px-7 pb-6 pt-2 text-[10px] text-white/50 sm:px-10 lg:mt-6 lg:p-0"
             >
               <button
                 type="button"
