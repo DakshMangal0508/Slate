@@ -188,7 +188,7 @@ export function App() {
   // Restore active Supabase cloud session and hydrate full remote state on mount
   useEffect(() => {
     const startedAt = Date.now();
-    const minDisplayMs = 900;
+    const minDisplayMs = 2100;
     const finishBoot = () => {
       const remaining = Math.max(0, minDisplayMs - (Date.now() - startedAt));
       window.setTimeout(() => {
