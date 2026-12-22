@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 64 64" fill="none" role="img" aria-label="Slate">
+  <defs>
+    <linearGradient id="slate-accent" x1="10" y1="12" x2="54" y2="25" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#34D399" />
+      <stop offset="100%" stop-color="#38BDF8" />
+    </linearGradient>
+  </defs>
+  <rect x="10" y="39" width="44" height="13" rx="4" fill="#0F172A" fill-opacity="0.24" />
+  <rect x="10" y="25.5" width="31" height="13" rx="4" fill="#0F172A" fill-opacity="0.72" />
+  <rect x="10" y="12" width="18" height="13" rx="4" fill="url(#slate-accent)" />
+  <circle cx="48" cy="18.5" r="5.5" fill="url(#slate-accent)" />
+</svg>
