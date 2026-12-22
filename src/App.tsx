@@ -132,6 +132,26 @@ export function App() {
     getPlatformInfo().then(setPlatformInfo);
   }, []);
 
+  // Handle Google Calendar OAuth2 redirect callback (?calendar=connected|cancelled|error)
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const calStatus = params.get('calendar');
+    if (!calStatus) return;
+    if (calStatus === 'connected') {
+      snd('streak');
+      setActiveView('settings');
+      showToast('Google Calendar connected');
+    } else if (calStatus === 'cancelled') {
+      showToast('Google Calendar sign-in cancelled');
+    } else if (calStatus === 'error') {
+      showToast('Could not connect Google Calendar');
+    }
+    params.delete('calendar');
+    const clean = params.toString();
+    window.history.replaceState({}, '', `${window.location.pathname}${clean ? `?${clean}` : ''}`);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // Restore active Supabase cloud session and hydrate full remote state on mount
   useEffect(() => {
     const client = getSupabaseClient();

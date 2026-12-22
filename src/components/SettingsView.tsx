@@ -644,7 +644,7 @@ export function SettingsView({
             </div>
             <div className="flex items-center justify-between gap-2">
               <span className="text-[10px] text-muted">
-                Stored in Supabase private schema only—never saved in browser storage.
+                Stored server-side only (RLS locked, blocked from browser access).
               </span>
               <button
                 type="submit"
