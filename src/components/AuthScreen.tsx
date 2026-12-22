@@ -21,6 +21,7 @@ interface AuthScreenProps {
   shaderSpeed: number;
   onAuthenticated: (user: AuthUser, isNewAccount: boolean) => void;
   onSkipDemo: () => void;
+  onOpenLegal?: (page: 'privacy' | 'terms') => void;
 }
 
 /**
@@ -118,6 +119,7 @@ export function AuthScreen({
   shaderSpeed,
   onAuthenticated,
   onSkipDemo,
+  onOpenLegal,
 }: AuthScreenProps) {
   const [mode, setMode] = useState<'signin' | 'signup'>('signin');
   const [waveD, setWaveD] = useState<string | string[]>(WAVE_SIGNIN);
@@ -643,9 +645,35 @@ export function AuthScreen({
               >
                 Continue as guest
               </button>
-              <span>
-                {isSupabaseConfigured ? 'Synced with Supabase' : 'Local offline mode'}
-              </span>
+              <div className="flex items-center gap-3">
+                {onOpenLegal && (
+                  <>
+                    <a
+                      href="/privacy"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        onOpenLegal('privacy');
+                      }}
+                      className="transition hover:text-white"
+                    >
+                      Privacy
+                    </a>
+                    <a
+                      href="/terms"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        onOpenLegal('terms');
+                      }}
+                      className="transition hover:text-white"
+                    >
+                      Terms
+                    </a>
+                  </>
+                )}
+                <span className="text-white/40">
+                  {isSupabaseConfigured ? 'Cloud sync' : 'Offline mode'}
+                </span>
+              </div>
             </motion.div>
           </div>
         </div>

@@ -69,6 +69,7 @@ interface SettingsViewProps {
   onDisconnectCalendar: (connectionId: string, provider: string) => Promise<void>;
   onImportLocalIcs: (file: File) => Promise<void>;
   onResetDemoData: () => void;
+  onOpenLegal?: (page: 'privacy' | 'terms') => void;
 }
 
 function downloadText(filename: string, content: string, mime: string) {
@@ -101,6 +102,7 @@ export function SettingsView({
   onDisconnectCalendar,
   onImportLocalIcs,
   onResetDemoData,
+  onOpenLegal,
 }: SettingsViewProps) {
   const [notifStatus, setNotifStatus] = useState<string | null>(null);
   const [icsUrl, setIcsUrl] = useState('');
@@ -566,6 +568,34 @@ export function SettingsView({
                 </HoldToConfirmButton>
               </div>
             </div>
+
+            {onOpenLegal && (
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/50 pt-3 text-[11px] text-muted">
+                <span>Slate legal documents</span>
+                <div className="flex items-center gap-4">
+                  <a
+                    href="/privacy"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      onOpenLegal('privacy');
+                    }}
+                    className="font-medium transition hover:text-accent"
+                  >
+                    Privacy Policy
+                  </a>
+                  <a
+                    href="/terms"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      onOpenLegal('terms');
+                    }}
+                    className="font-medium transition hover:text-accent"
+                  >
+                    Terms of Service
+                  </a>
+                </div>
+              </div>
+            )}
           </div>
         )}
       </SpotlightCard>

@@ -55,6 +55,16 @@ const TemplatesView = lazy(() =>
 const SettingsView = lazy(() =>
   import('./components/SettingsView').then((m) => ({ default: m.SettingsView }))
 );
+const LegalPage = lazy(() =>
+  import('./components/LegalPage').then((m) => ({ default: m.LegalPage }))
+);
+
+function parseLegalPath(pathname: string): 'privacy' | 'terms' | null {
+  const clean = pathname.replace(/\/+$/, '').toLowerCase();
+  if (clean === '/privacy' || clean === '/privacy-policy') return 'privacy';
+  if (clean === '/terms' || clean === '/terms-of-service') return 'terms';
+  return null;
+}
 import { applyTheme, getThemeDef } from './lib/themes';
 import { applyFontPairing } from './lib/fonts';
 import { getPlatformInfo, type PlatformInfo } from './platform/bridge';
@@ -107,6 +117,9 @@ export function App() {
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [showAuthScreen, setShowAuthScreen] = useState(() => !loadState().authUser);
   const [showOnboarding, setShowOnboarding] = useState(false);
+  const [legalPage, setLegalPage] = useState<'privacy' | 'terms' | null>(() =>
+    parseLegalPath(window.location.pathname)
+  );
   const [focusSession, setFocusSession] = useState<{
     open: boolean;
     minimized: boolean;
@@ -161,6 +174,28 @@ export function App() {
   useEffect(() => {
     getPlatformInfo().then(setPlatformInfo);
   }, []);
+
+  useEffect(() => {
+    const onPopState = () => setLegalPage(parseLegalPath(window.location.pathname));
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  const openLegalPage = (page: 'privacy' | 'terms') => {
+    const nextPath = page === 'privacy' ? '/privacy' : '/terms';
+    if (window.location.pathname !== nextPath) {
+      window.history.pushState({}, '', nextPath);
+    }
+    setLegalPage(page);
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  };
+
+  const closeLegalPage = () => {
+    if (parseLegalPath(window.location.pathname)) {
+      window.history.pushState({}, '', '/');
+    }
+    setLegalPage(null);
+  };
 
   // Handle Google Calendar OAuth2 redirect callback (?calendar=connected|cancelled|error)
   useEffect(() => {
@@ -1744,7 +1779,20 @@ export function App() {
     showToast('Demo data reset');
   };
 
-  const mainContent = showAuthScreen ? (
+  const mainContent = legalPage ? (
+    <Suspense
+      fallback={<div className="min-h-screen w-screen bg-bg" />}
+    >
+      <LegalPage
+        page={legalPage}
+        theme={themeDef}
+        shaderStyle={state.profile.shaderStyle}
+        shaderSpeed={state.profile.shaderSpeed}
+        onSwitchPage={openLegalPage}
+        onBack={closeLegalPage}
+      />
+    </Suspense>
+  ) : showAuthScreen ? (
     <AuthScreen
       theme={themeDef}
       shaderStyle={state.profile.shaderStyle}
@@ -1754,6 +1802,7 @@ export function App() {
         snd('switch');
         setShowAuthScreen(false);
       }}
+      onOpenLegal={openLegalPage}
     />
   ) : showOnboarding ? (
     <OnboardingFlow
@@ -1989,6 +2038,7 @@ export function App() {
                 onSignOut={handleSignOut}
                 onDeleteAccount={handleDeleteAccount}
                 onSyncNow={handleSyncNow}
+                onOpenLegal={openLegalPage}
                 onStartGoogleOAuth={handleStartGoogleOAuth}
                 onListGoogleCalendars={handleListGoogleCalendars}
                 onToggleGoogleCalendar={handleToggleGoogleCalendar}
