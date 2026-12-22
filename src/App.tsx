@@ -3,7 +3,6 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { AuthScreen } from './components/AuthScreen';
 import { CloseDayModal } from './components/CloseDayModal';
 import { FocusTimerOverlay } from './components/FocusTimerOverlay';
-import { LoadingScreen } from './components/LoadingScreen';
 import { SkeletonHandoff } from './components/MicroInteractions';
 import { OnboardingFlow } from './components/OnboardingFlow';
 import { QuickCaptureModal } from './components/QuickCaptureModal';
@@ -108,8 +107,6 @@ export function App() {
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [showAuthScreen, setShowAuthScreen] = useState(() => !loadState().authUser);
   const [showOnboarding, setShowOnboarding] = useState(false);
-  const [isBooting, setIsBooting] = useState(true);
-  const [bootMessage, setBootMessage] = useState('Preparing your workspace...');
   const [focusSession, setFocusSession] = useState<{
     open: boolean;
     minimized: boolean;
@@ -195,34 +192,12 @@ export function App() {
 
   // Restore active Supabase cloud session and hydrate full remote state on mount
   useEffect(() => {
-    const startedAt = Date.now();
-    const minDisplayMs = 2100;
-    const finishBoot = () => {
-      const remaining = Math.max(0, minDisplayMs - (Date.now() - startedAt));
-      window.setTimeout(() => {
-        if (active) setIsBooting(false);
-      }, remaining);
-    };
-
     const client = getSupabaseClient();
-    if (!client) {
-      let active = true;
-      const t = window.setTimeout(() => {
-        if (active) setIsBooting(false);
-      }, minDisplayMs);
-      return () => {
-        active = false;
-        window.clearTimeout(t);
-      };
-    }
+    if (!client) return;
     let active = true;
     client.auth.getSession().then(async ({ data }) => {
       const sessionUser = data.session?.user;
-      if (!active || !sessionUser) {
-        finishBoot();
-        return;
-      }
-      setBootMessage('Syncing your day...');
+      if (!active || !sessionUser) return;
       const fallbackUser: AuthUser = {
         id: sessionUser.id,
         email: sessionUser.email ?? '',
@@ -258,10 +233,7 @@ export function App() {
       window.setTimeout(() => {
         applyingRemoteRef.current = false;
       }, 150);
-      finishBoot();
-    }).catch(() => {
-      finishBoot();
-    });
+    }).catch(() => {});
     const { data: authSub } = client.auth.onAuthStateChange((event) => {
       if (event === 'PASSWORD_RECOVERY') {
         setShowAuthScreen(false);
@@ -1793,21 +1765,7 @@ export function App() {
   ) : null;
 
   if (mainContent) {
-    return (
-      <>
-        {mainContent}
-        <AnimatePresence>
-          {isBooting && (
-            <LoadingScreen
-              theme={themeDef}
-              shaderStyle={state.profile.shaderStyle}
-              shaderSpeed={state.profile.shaderSpeed}
-              message={bootMessage}
-            />
-          )}
-        </AnimatePresence>
-      </>
-    );
+    return mainContent;
   }
 
   return (
@@ -2168,18 +2126,6 @@ export function App() {
           )}
         </AnimatePresence>
       </div>
-
-      {/* Branded startup loading overlay with silky exit cross-fade */}
-      <AnimatePresence>
-        {isBooting && (
-          <LoadingScreen
-            theme={themeDef}
-            shaderStyle={state.profile.shaderStyle}
-            shaderSpeed={state.profile.shaderSpeed}
-            message={bootMessage}
-          />
-        )}
-      </AnimatePresence>
     </div>
   );
 }

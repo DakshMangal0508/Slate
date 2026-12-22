@@ -205,7 +205,7 @@ node scripts/generate-icons.mjs
 ├── public/               # Favicon, apple-touch-icon, 512px web icon
 ├── scripts/              # Zero-dependency SDF Tauri/web icon generator
 ├── src/
-│   ├── components/       # Views, modals, SlateLogo, LoadingScreen, AuthScreen
+│   ├── components/       # Views, modals, SlateLogo, AuthScreen
 │   ├── lib/              # Pure core (date, streaks, quotes, sync, themes, fonts, ics, sounds)
 │   ├── platform/         # Web / Tauri runtime bridge
 │   └── types/            # Shared TypeScript models
