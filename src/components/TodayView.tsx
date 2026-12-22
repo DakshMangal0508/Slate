@@ -7,10 +7,12 @@ import {
   ChevronLeft,
   ChevronRight,
   Circle,
+  Copy,
   Flame,
   GripVertical,
   Hash,
   Plus,
+  RefreshCw,
   RotateCcw,
   Star,
   Trash2,
@@ -19,6 +21,7 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import { formatShortDate } from '../lib/date';
+import { getDailyQuote } from '../lib/quotes';
 import { computeHabitStreak, isHabitScheduledForDate } from '../lib/streaks';
 import type { ThemeDefinition } from '../lib/themes';
 import type {
@@ -139,6 +142,10 @@ export function TodayView({
   const [tagDrafts, setTagDrafts] = useState<Record<string, string>>({});
   const [draggingTaskId, setDraggingTaskId] = useState<string | null>(null);
   const [dropTargetId, setDropTargetId] = useState<string | null>(null);
+  const [quoteOffset, setQuoteOffset] = useState(0);
+  const [quoteCopied, setQuoteCopied] = useState(false);
+
+  const dailyQuote = getDailyQuote(selectedDate, quoteOffset);
 
   const isToday = selectedDate === logicalToday;
 
@@ -961,8 +968,69 @@ export function TodayView({
           />
         </div>
 
-        {/* Right: One Line A Day + Quick Notes Scratchpad */}
+        {/* Right: Daily Quote + One Line A Day + Quick Notes Scratchpad */}
         <div className="flex flex-col gap-4 lg:col-span-3">
+          <SpotlightCard className="p-4" delay={0.17}>
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+                Daily Quote
+              </span>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard?.writeText(`“${dailyQuote.text}” — ${dailyQuote.author}`);
+                    setQuoteCopied(true);
+                    window.setTimeout(() => setQuoteCopied(false), 1400);
+                  }}
+                  title="Copy quote"
+                  aria-label="Copy quote"
+                  className="rounded-lg p-1 text-muted transition hover:bg-surface-2 hover:text-text"
+                >
+                  {quoteCopied ? (
+                    <Check className="h-3.5 w-3.5 text-success" />
+                  ) : (
+                    <Copy className="h-3.5 w-3.5" />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setQuoteOffset((o) => o + 1)}
+                  title="Next quote"
+                  aria-label="Next quote"
+                  className="rounded-lg p-1 text-muted transition hover:bg-surface-2 hover:text-accent active:rotate-90"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={`${selectedDate}-${quoteOffset}`}
+                initial={{ opacity: 0, y: 5 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={{ duration: 0.22 }}
+              >
+                <blockquote className="font-serif text-[15px] leading-relaxed text-text">
+                  &ldquo;{dailyQuote.text}&rdquo;
+                </blockquote>
+                <div className="mt-2.5 flex items-center justify-between text-[11px] text-muted">
+                  <span className="font-medium text-accent">{dailyQuote.author}</span>
+                  {quoteOffset > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setQuoteOffset(0)}
+                      className="hover:text-text hover:underline"
+                    >
+                      Today&apos;s pick
+                    </button>
+                  )}
+                </div>
+              </motion.div>
+            </AnimatePresence>
+          </SpotlightCard>
+
           <SpotlightCard className="p-4" delay={0.18}>
             <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted">
               One Line A Day
