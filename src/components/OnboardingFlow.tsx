@@ -127,7 +127,7 @@ export function OnboardingFlow({
                 Welcome to Slate
               </div>
               <div className="mt-0.5 text-[11px] text-muted">
-                Step {step} of 4 · Personalize your daily OS
+                Step {step} of 4
               </div>
             </div>
           </div>

@@ -97,10 +97,10 @@ const SPLIT_PALETTES: Record<
  * viewBox = "0 0 1000 620"
  */
 const WAVE_SIGNIN =
-  'M 0 0 L 445 0 C 515 115, 640 155, 595 290 C 550 425, 495 490, 550 620 L 0 620 C 0 490, 0 425, 0 290 C 0 155, 0 115, 0 0 Z';
+  'M 0 0 L 420 0 C 460 115, 515 155, 485 290 C 455 425, 425 495, 465 620 L 0 620 C 0 495, 0 425, 0 290 C 0 155, 0 115, 0 0 Z';
 
 const WAVE_SIGNUP =
-  'M 555 0 L 1000 0 C 1000 115, 1000 155, 1000 290 C 1000 425, 1000 490, 1000 620 L 450 620 C 505 490, 450 425, 405 290 C 360 155, 485 115, 555 0 Z';
+  'M 580 0 L 1000 0 C 1000 115, 1000 155, 1000 290 C 1000 425, 1000 495, 1000 620 L 535 620 C 575 495, 545 425, 515 290 C 485 155, 540 115, 580 0 Z';
 
 const WAVE_SURGE_RIGHT =
   'M 120 0 L 1000 0 C 1000 115, 1000 155, 1000 290 C 1000 425, 1000 490, 1000 620 L 60 620 C 210 490, 40 425, 190 290 C 330 155, 40 115, 120 0 Z';
@@ -294,7 +294,7 @@ export function AuthScreen({
         initial={{ opacity: 0, y: 20, scale: 0.97 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={{ type: 'spring', stiffness: 280, damping: 28 }}
-        className="relative z-10 w-full max-w-[960px] overflow-hidden rounded-[28px] border border-white/15 shadow-[0_32px_90px_-20px_rgba(0,0,0,0.65)] lg:h-[600px]"
+        className="relative z-10 w-full max-w-[1000px] overflow-hidden rounded-[28px] border border-white/15 shadow-[0_32px_90px_-20px_rgba(0,0,0,0.65)] lg:h-[600px]"
         style={{ backgroundColor: pal.deep }}
       >
         {/* Continuous Liquid Morphing Wave Layer (Desktop) */}
@@ -327,7 +327,7 @@ export function AuthScreen({
           {/* Bright Showcase Half (swaps left <-> right) */}
           <div
             className={`hidden h-full flex-col justify-between p-9 lg:flex ${
-              isSignup ? 'lg:order-2' : 'lg:order-1'
+              isSignup ? 'lg:order-2 lg:pl-16 lg:pr-9' : 'lg:order-1 lg:pr-16 lg:pl-9'
             }`}
             style={{ color: pal.lightText }}
           >
@@ -345,15 +345,7 @@ export function AuthScreen({
               >
                 <SlateLogo size={24} variant="mono" className="text-white" />
               </div>
-              <div>
-                <div className="text-lg font-semibold leading-none tracking-tight">Slate</div>
-                <div
-                  className="mt-0.5 text-[10px] font-medium uppercase tracking-widest"
-                  style={{ color: pal.lightMuted }}
-                >
-                  Daily OS
-                </div>
-              </div>
+              <div className="text-xl font-semibold leading-none tracking-tight">Slate</div>
             </motion.div>
 
             {/* Center soft circular aura composition with animated preview */}
@@ -435,14 +427,14 @@ export function AuthScreen({
               style={{ color: pal.lightMuted }}
             >
               <div>© 2026 Slate</div>
-              <div>Local-first · Two-way calendar sync</div>
+              <div>Offline-ready daily planning and calendar sync</div>
             </motion.div>
           </div>
 
           {/* Deep Form Half (swaps right <-> left) */}
           <div
             className={`flex h-full flex-col justify-between p-8 sm:p-10 ${
-              isSignup ? 'lg:order-1' : 'lg:order-2'
+              isSignup ? 'lg:order-1 lg:pr-16 lg:pl-10' : 'lg:order-2 lg:pl-16 lg:pr-10'
             } text-white`}
           >
             {/* Mobile-only logo */}
