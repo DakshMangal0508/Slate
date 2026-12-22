@@ -20,7 +20,7 @@ import {
   UserCheck,
   Volume2,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { exportAsJson, exportAsMarkdown } from '../lib/storage';
 import { getSupabaseClient, isSupabaseConfigured } from '../lib/supabase';
 import type { GoogleCalendarOption } from '../lib/sync';
@@ -104,7 +104,28 @@ export function SettingsView({
   const [calPickerOpen, setCalPickerOpen] = useState(false);
   const [googleCalOptions, setGoogleCalOptions] = useState<GoogleCalendarOption[]>([]);
   const [calPickerLoading, setCalPickerLoading] = useState(false);
-  const [togglingCalId, setTogglingCalId] = useState<string | null>(null);
+  const [togglingCalIds, setTogglingCalIds] = useState<Record<string, 'on' | 'off'>>({});
+
+  // Local slider drafts so dragging stays 60fps without flooding App state / Supabase
+  const [draftSpeed, setDraftSpeed] = useState<number>(state.profile.shaderSpeed);
+  const [draftOpacity, setDraftOpacity] = useState<number>(state.profile.glassOpacity);
+  const speedCommitRef = useRef<number | null>(null);
+  const opacityCommitRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    setDraftSpeed(state.profile.shaderSpeed);
+  }, [state.profile.shaderSpeed]);
+
+  useEffect(() => {
+    setDraftOpacity(state.profile.glassOpacity);
+  }, [state.profile.glassOpacity]);
+
+  useEffect(() => {
+    return () => {
+      if (speedCommitRef.current) window.clearTimeout(speedCommitRef.current);
+      if (opacityCommitRef.current) window.clearTimeout(opacityCommitRef.current);
+    };
+  }, []);
 
   // Account management state
   const [accountOpen, setAccountOpen] = useState(false);
@@ -134,16 +155,23 @@ export function SettingsView({
 
   const handleToggleGoogleCal = async (cal: GoogleCalendarOption, nextEnabled: boolean) => {
     setCalError(null);
-    setTogglingCalId(cal.id);
-    const err = await onToggleGoogleCalendar(cal, nextEnabled);
-    setTogglingCalId(null);
-    if (err) {
-      setCalError(err);
-      return;
-    }
+    // Flip optimistically so the switch responds immediately instead of waiting on Google/Edge round-trip
     setGoogleCalOptions((prev) =>
       prev.map((c) => (c.id === cal.id ? { ...c, connected: nextEnabled } : c))
     );
+    setTogglingCalIds((prev) => ({ ...prev, [cal.id]: nextEnabled ? 'on' : 'off' }));
+    const err = await onToggleGoogleCalendar(cal, nextEnabled);
+    setTogglingCalIds((prev) => {
+      const next = { ...prev };
+      delete next[cal.id];
+      return next;
+    });
+    if (err) {
+      setCalError(err);
+      setGoogleCalOptions((prev) =>
+        prev.map((c) => (c.id === cal.id ? { ...c, connected: !nextEnabled } : c))
+      );
+    }
   };
 
   const handleChangePassword = async (e: React.FormEvent) => {
@@ -551,7 +579,7 @@ export function SettingsView({
                   <ShaderBackdrop
                     variant={opt.id}
                     colors={currentTheme.shaderColors}
-                    speed={Math.max(0.15, profile.shaderSpeed)}
+                    speed={0.2}
                     className="absolute inset-0 h-full w-full"
                   />
                 </div>
@@ -570,7 +598,7 @@ export function SettingsView({
             <div className="mb-1.5 flex items-center justify-between text-xs">
               <span className="font-medium text-muted">Animation speed</span>
               <span className="tabular font-mono font-semibold text-accent">
-                {profile.shaderSpeed.toFixed(2)}×
+                {draftSpeed.toFixed(2)}×
               </span>
             </div>
             <input
@@ -578,8 +606,19 @@ export function SettingsView({
               min={0}
               max={0.8}
               step={0.04}
-              value={profile.shaderSpeed}
-              onChange={(e) => onUpdateProfile({ shaderSpeed: Number(e.target.value) })}
+              value={draftSpeed}
+              onChange={(e) => {
+                const next = Number(e.target.value);
+                setDraftSpeed(next);
+                if (speedCommitRef.current) window.clearTimeout(speedCommitRef.current);
+                speedCommitRef.current = window.setTimeout(() => {
+                  onUpdateProfile({ shaderSpeed: next });
+                }, 180);
+              }}
+              onPointerUp={() => {
+                if (speedCommitRef.current) window.clearTimeout(speedCommitRef.current);
+                onUpdateProfile({ shaderSpeed: draftSpeed });
+              }}
               className="w-full cursor-pointer accent-[rgb(var(--color-accent))]"
             />
           </div>
@@ -587,7 +626,7 @@ export function SettingsView({
             <div className="mb-1.5 flex items-center justify-between text-xs">
               <span className="font-medium text-muted">Glass card opacity</span>
               <span className="tabular font-mono font-semibold text-accent">
-                {Math.round(profile.glassOpacity * 100)}%
+                {Math.round(draftOpacity * 100)}%
               </span>
             </div>
             <input
@@ -595,8 +634,20 @@ export function SettingsView({
               min={0.15}
               max={0.92}
               step={0.01}
-              value={profile.glassOpacity}
-              onChange={(e) => onUpdateProfile({ glassOpacity: Number(e.target.value) })}
+              value={draftOpacity}
+              onChange={(e) => {
+                const next = Number(e.target.value);
+                setDraftOpacity(next);
+                document.documentElement.style.setProperty('--glass-alpha', String(next));
+                if (opacityCommitRef.current) window.clearTimeout(opacityCommitRef.current);
+                opacityCommitRef.current = window.setTimeout(() => {
+                  onUpdateProfile({ glassOpacity: next });
+                }, 180);
+              }}
+              onPointerUp={() => {
+                if (opacityCommitRef.current) window.clearTimeout(opacityCommitRef.current);
+                onUpdateProfile({ glassOpacity: draftOpacity });
+              }}
               className="w-full cursor-pointer accent-[rgb(var(--color-accent))]"
             />
             <div className="mt-2 flex items-center gap-1.5">
@@ -609,9 +660,13 @@ export function SettingsView({
                 <button
                   key={preset.label}
                   type="button"
-                  onClick={() => onUpdateProfile({ glassOpacity: preset.val })}
+                  onClick={() => {
+                    setDraftOpacity(preset.val);
+                    document.documentElement.style.setProperty('--glass-alpha', String(preset.val));
+                    onUpdateProfile({ glassOpacity: preset.val });
+                  }}
                   className={`flex-1 rounded-lg border px-2 py-1 text-[10px] font-semibold transition ${
-                    Math.abs(profile.glassOpacity - preset.val) < 0.04
+                    Math.abs(draftOpacity - preset.val) < 0.04
                       ? 'border-accent bg-accent-soft text-accent'
                       : 'border-border/60 bg-bg/40 text-muted hover:text-text'
                   }`}
@@ -926,15 +981,22 @@ export function SettingsView({
                         </span>
                       )}
                     </div>
-                    <SquashToggle
-                      checked={cal.connected}
-                      onChange={(next) => {
-                        if (togglingCalId === cal.id) return;
-                        handleToggleGoogleCal(cal, next);
-                      }}
-                      label={`Toggle ${cal.summary}`}
-                      size="sm"
-                    />
+                    <div className="flex shrink-0 items-center gap-2">
+                      {togglingCalIds[cal.id] && (
+                        <span className="text-[10px] font-medium text-muted">
+                          {togglingCalIds[cal.id] === 'on' ? 'Syncing...' : 'Hiding...'}
+                        </span>
+                      )}
+                      <SquashToggle
+                        checked={cal.connected}
+                        onChange={(next) => {
+                          if (togglingCalIds[cal.id]) return;
+                          handleToggleGoogleCal(cal, next);
+                        }}
+                        label={`Toggle ${cal.summary}`}
+                        size="sm"
+                      />
+                    </div>
                   </div>
                 ))}
               </div>
