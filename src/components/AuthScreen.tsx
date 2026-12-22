@@ -271,32 +271,26 @@ export function AuthScreen({
 
   return (
     <div
-      className="relative flex min-h-screen w-screen items-center justify-center overflow-hidden p-4 md:p-8"
+      className="relative h-screen w-screen overflow-hidden"
       style={{ backgroundColor: pal.deep }}
     >
-      {/* Subtle animated Paper Shader ambient aura behind the floating card */}
+      {/* Subtle animated Paper Shader ambient layer inside the deep half */}
       <ShaderBackdrop
         variant={shaderStyle}
         colors={theme.shaderColors}
         speed={Math.max(0.12, shaderSpeed)}
-        opacity={0.45}
-        className="fixed inset-0 z-0"
+        opacity={0.28}
+        className="pointer-events-none fixed inset-0 z-0"
       />
       <div
         className="pointer-events-none fixed inset-0 z-0"
         style={{
-          background: `radial-gradient(circle at 20% 20%, transparent 0%, ${pal.deep}cc 72%)`,
+          background: `radial-gradient(circle at 75% 25%, transparent 0%, ${pal.deep}cc 75%)`,
         }}
       />
 
-      {/* Main Split Liquid-Wave Card */}
-      <motion.div
-        initial={{ opacity: 0, y: 20, scale: 0.97 }}
-        animate={{ opacity: 1, y: 0, scale: 1 }}
-        transition={{ type: 'spring', stiffness: 280, damping: 28 }}
-        className="relative z-10 w-full max-w-[1000px] overflow-hidden rounded-[28px] border border-white/15 shadow-[0_32px_90px_-20px_rgba(0,0,0,0.65)] lg:h-[600px]"
-        style={{ backgroundColor: pal.deep }}
-      >
+      {/* Full-viewport Liquid Wave Split Container */}
+      <div className="relative z-10 h-full w-full overflow-hidden">
         {/* Continuous Liquid Morphing Wave Layer (Desktop) */}
         <svg
           viewBox="0 0 1000 620"
@@ -323,11 +317,11 @@ export function AuthScreen({
         />
 
         {/* Content Grid */}
-        <div className="relative z-10 grid h-full grid-cols-1 lg:grid-cols-2">
+        <div className="relative z-10 grid h-full w-full grid-cols-1 overflow-y-auto lg:grid-cols-2 lg:overflow-hidden">
           {/* Bright Showcase Half (swaps left <-> right) */}
           <div
-            className={`hidden h-full flex-col justify-between p-9 lg:flex ${
-              isSignup ? 'lg:order-2 lg:pl-16 lg:pr-9' : 'lg:order-1 lg:pr-16 lg:pl-9'
+            className={`hidden h-full flex-col justify-between p-10 xl:p-14 lg:flex ${
+              isSignup ? 'lg:order-2 lg:pl-20 xl:pl-24' : 'lg:order-1 lg:pr-20 xl:pr-24'
             }`}
             style={{ color: pal.lightText }}
           >
@@ -368,7 +362,7 @@ export function AuthScreen({
               />
 
               {/* Central animated mini workspace cards */}
-              <div className="relative w-full max-w-[300px] space-y-3">
+              <div className="relative w-full max-w-[360px] space-y-3.5">
                 <motion.div
                   animate={{ y: [0, -5, 0] }}
                   transition={{ duration: 4.8, repeat: Infinity, ease: 'easeInOut' }}
@@ -433,8 +427,8 @@ export function AuthScreen({
 
           {/* Deep Form Half (swaps right <-> left) */}
           <div
-            className={`flex h-full flex-col justify-between p-8 sm:p-10 ${
-              isSignup ? 'lg:order-1 lg:pr-16 lg:pl-10' : 'lg:order-2 lg:pl-16 lg:pr-10'
+            className={`flex min-h-screen flex-col justify-between p-8 sm:p-10 lg:min-h-0 lg:h-full lg:p-12 xl:p-14 ${
+              isSignup ? 'lg:order-1 lg:pr-20 xl:pr-24' : 'lg:order-2 lg:pl-20 xl:pl-24'
             } text-white`}
           >
             {/* Mobile-only logo */}
@@ -445,7 +439,7 @@ export function AuthScreen({
               <span className="text-xl font-semibold tracking-tight text-white">Slate</span>
             </div>
 
-            <div className="my-auto mx-auto w-full max-w-[310px]">
+            <div className="my-auto mx-auto w-full max-w-[360px]">
               <motion.div
                 key={`form-wrap-${mode}`}
                 initial={{ opacity: 0, y: 12 }}
@@ -607,7 +601,7 @@ export function AuthScreen({
             </motion.div>
           </div>
         </div>
-      </motion.div>
+      </div>
     </div>
   );
 }
