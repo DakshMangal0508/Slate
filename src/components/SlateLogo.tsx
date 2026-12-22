@@ -144,7 +144,7 @@ export function SlateLogo({
   // so dotted datum lines radiate cleanly beyond the terraces without clipping).
   if (motionMode === 'loading' || motionMode === 'blueprint') {
     const isLoop = motionMode === 'loading';
-    const dur = 3.6;
+    const dur = 4.4;
     const repeat = isLoop ? Infinity : 0;
 
     return (

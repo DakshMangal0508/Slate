@@ -99,6 +99,19 @@ const WAVE_SURGE_RIGHT =
 const WAVE_SURGE_LEFT =
   'M 0 0 L 880 0 C 960 115, 670 155, 810 290 C 960 425, 790 490, 940 620 L 0 620 C 0 490, 0 425, 0 290 C 0 155, 0 115, 0 0 Z';
 
+// Matching narrow/mobile horizontal S-wave paths (identical command count for smooth morphing)
+const MOBILE_WAVE_SIGNIN =
+  'M 0 16 C 110 38, 290 0, 400 20 L 400 40 L 0 40 Z';
+
+const MOBILE_WAVE_SIGNUP =
+  'M 0 22 C 110 0, 290 38, 400 14 L 400 40 L 0 40 Z';
+
+const MOBILE_WAVE_SURGE_TO_SIGNUP =
+  'M 0 4 C 130 38, 270 36, 400 6 L 400 40 L 0 40 Z';
+
+const MOBILE_WAVE_SURGE_TO_SIGNIN =
+  'M 0 32 C 130 2, 270 2, 400 30 L 400 40 L 0 40 Z';
+
 export function AuthScreen({
   theme,
   shaderStyle,
@@ -108,6 +121,8 @@ export function AuthScreen({
 }: AuthScreenProps) {
   const [mode, setMode] = useState<'signin' | 'signup'>('signin');
   const [waveD, setWaveD] = useState<string | string[]>(WAVE_SIGNIN);
+  const [mobileWaveD, setMobileWaveD] = useState<string | string[]>(MOBILE_WAVE_SIGNIN);
+  const [waveSweepKey, setWaveSweepKey] = useState(0);
   const [contentVisible, setContentVisible] = useState(true);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -129,9 +144,12 @@ export function AuthScreen({
     // Organic liquid surge across the card before settling on the opposite side
     if (next === 'signup') {
       setWaveD([WAVE_SIGNIN, WAVE_SURGE_RIGHT, WAVE_SIGNUP]);
+      setMobileWaveD([MOBILE_WAVE_SIGNIN, MOBILE_WAVE_SURGE_TO_SIGNUP, MOBILE_WAVE_SIGNUP]);
     } else {
       setWaveD([WAVE_SIGNUP, WAVE_SURGE_LEFT, WAVE_SIGNIN]);
+      setMobileWaveD([MOBILE_WAVE_SIGNUP, MOBILE_WAVE_SURGE_TO_SIGNIN, MOBILE_WAVE_SIGNIN]);
     }
+    setWaveSweepKey((k) => k + 1);
 
     // Swap form right as the wave crest crosses center, with zero dead pause
     window.setTimeout(() => {
@@ -330,14 +348,18 @@ export function AuthScreen({
               transition={{ duration: contentVisible ? 0.28 : 0.14, ease: [0.22, 1, 0.36, 1] }}
               className="relative flex flex-col items-center justify-center text-center"
             >
-              <div
+              <motion.div
+                animate={{ scale: [0.95, 1.06, 0.95], opacity: [0.85, 1, 0.85] }}
+                transition={{ duration: 5.2, repeat: Infinity, ease: 'easeInOut' }}
                 className="pointer-events-none absolute h-96 w-96 rounded-full"
                 style={{
                   background: `radial-gradient(circle, ${pal.aura} 0%, transparent 70%)`,
                 }}
               />
 
-              <div
+              <motion.div
+                animate={{ y: [0, -6, 0] }}
+                transition={{ duration: 4.8, repeat: Infinity, ease: 'easeInOut' }}
                 className="relative flex h-56 w-64 items-center justify-center"
                 style={{ color: pal.lightText }}
               >
@@ -345,9 +367,9 @@ export function AuthScreen({
                   key={`hero-logo-${mode}`}
                   size={210}
                   inkColor={pal.lightText}
-                  motionMode="blueprint"
+                  motionMode="loading"
                 />
-              </div>
+              </motion.div>
 
               <motion.h2
                 initial={{ opacity: 0, y: 8 }}
@@ -387,13 +409,15 @@ export function AuthScreen({
               isSignup ? 'lg:order-1 lg:pr-20 xl:pr-24' : 'lg:order-2 lg:pl-20 xl:pl-24'
             } text-white`}
           >
-            {/* Mobile / narrow-pane hero band: curved bright showcase with blueprint Stepped Terraces logo */}
+            {/* Mobile / narrow-pane hero band: curved bright showcase with animated Stepped Terraces blueprint logo */}
             <div
-              className="relative flex flex-col items-center justify-center px-6 pb-10 pt-8 text-center lg:hidden"
+              className="relative flex flex-col items-center justify-center overflow-hidden px-6 pb-12 pt-8 text-center lg:hidden"
               style={{ backgroundColor: pal.light, color: pal.lightText }}
             >
-              <div
-                className="pointer-events-none absolute h-48 w-48 rounded-full"
+              <motion.div
+                animate={{ scale: [0.94, 1.08, 0.94], opacity: [0.8, 1, 0.8] }}
+                transition={{ duration: 5, repeat: Infinity, ease: 'easeInOut' }}
+                className="pointer-events-none absolute h-52 w-52 rounded-full"
                 style={{
                   background: `radial-gradient(circle, ${pal.aura} 0%, transparent 72%)`,
                 }}
@@ -405,14 +429,18 @@ export function AuthScreen({
                 transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
                 className="relative flex flex-col items-center"
               >
-                <div className="flex h-28 w-28 items-center justify-center">
+                <motion.div
+                  animate={{ y: [0, -4, 0] }}
+                  transition={{ duration: 4.6, repeat: Infinity, ease: 'easeInOut' }}
+                  className="flex h-28 w-28 items-center justify-center"
+                >
                   <SlateLogo
                     key={`mobile-hero-logo-${mode}`}
                     size={108}
                     inkColor={pal.lightText}
-                    motionMode="blueprint"
+                    motionMode="loading"
                   />
-                </div>
+                </motion.div>
                 <h2
                   className="font-display mt-2 text-2xl font-bold tracking-tight"
                   style={{ color: pal.lightText }}
@@ -427,18 +455,38 @@ export function AuthScreen({
                 </p>
               </motion.div>
 
-              {/* Soft curved wave transition into the deep form half */}
+              {/* Soft curved wave transition that morphs & surges on Login <-> Register */}
               <svg
-                viewBox="0 0 400 28"
+                viewBox="0 0 400 40"
                 preserveAspectRatio="none"
-                className="pointer-events-none absolute -bottom-px left-0 h-7 w-full"
+                className="pointer-events-none absolute -bottom-px left-0 h-10 w-full"
                 aria-hidden="true"
               >
-                <path
-                  d="M0,10 C110,30 290,-4 400,14 L400,28 L0,28 Z"
+                <motion.path
+                  initial={{ d: MOBILE_WAVE_SIGNIN }}
+                  animate={{ d: mobileWaveD }}
+                  transition={{
+                    duration: Array.isArray(mobileWaveD) ? 0.56 : 0.35,
+                    times: Array.isArray(mobileWaveD) ? [0, 0.42, 1] : undefined,
+                    ease: [0.45, 0, 0.2, 1],
+                  }}
                   fill={pal.deep}
                 />
               </svg>
+
+              {/* Subtle liquid ripple wash over the narrow hero when switching modes */}
+              {waveSweepKey > 0 && (
+                <motion.div
+                  key={`mobile-sweep-${waveSweepKey}`}
+                  initial={{ y: '-100%', opacity: 0.22 }}
+                  animate={{ y: '100%', opacity: 0 }}
+                  transition={{ duration: 0.56, ease: [0.45, 0, 0.2, 1] }}
+                  className="pointer-events-none absolute inset-0"
+                  style={{
+                    background: `linear-gradient(180deg, transparent 0%, ${pal.btn}55 55%, transparent 100%)`,
+                  }}
+                />
+              )}
             </div>
 
             <div className="mx-auto flex w-full max-w-[360px] flex-1 flex-col justify-center px-7 pb-6 pt-6 sm:px-10 lg:px-0 lg:py-0">
