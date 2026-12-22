@@ -114,8 +114,8 @@ export function SettingsView({
   const [appPassword, setAppPassword] = useState('');
   const [appleBusy, setAppleBusy] = useState(false);
   const [showAdvancedIcs, setShowAdvancedIcs] = useState(false);
-  const [section, setSection] = useState<'all' | 'account' | 'look' | 'rhythm' | 'calendars'>('all');
-  const show = (id: 'account' | 'look' | 'rhythm' | 'calendars') => section === 'all' || section === id;
+  const [section, setSection] = useState<'account' | 'look' | 'rhythm' | 'calendars'>('account');
+  const show = (id: 'account' | 'look' | 'rhythm' | 'calendars') => section === id;
 
   // Google multi-calendar picker state
   const [calPickerOpen, setCalPickerOpen] = useState(false);
@@ -387,7 +387,6 @@ export function SettingsView({
           onChange={setSection}
           className="text-xs"
           options={[
-            { value: 'all', label: 'All' },
             { value: 'account', label: 'Account' },
             { value: 'look', label: 'Look' },
             { value: 'rhythm', label: 'Rhythm' },
