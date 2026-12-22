@@ -1,4 +1,4 @@
-import { Check, ChevronLeft, ChevronRight, Plus, Sparkles } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, Plus, Sun } from 'lucide-react';
 import { useState } from 'react';
 import { addDays, formatMinutes, formatShortDate } from '../lib/date';
 import type { PlannerState, TimeBlock } from '../types/planner';
@@ -57,7 +57,7 @@ export function WeekView({
     <div className="flex h-full flex-col gap-4 overflow-hidden pb-2">
       <header className="flex shrink-0 flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="font-serif text-2xl font-semibold tracking-tight">
+          <h1 className="text-2xl font-semibold tracking-tight">
             {formatShortDate(days[0])} — {formatShortDate(days[days.length - 1])}
           </h1>
           <p className="text-xs text-muted">
@@ -84,7 +84,7 @@ export function WeekView({
             onClick={onOpenSundayReset}
             className="btn-primary px-3 py-1.5 text-xs"
           >
-            <Sparkles className="h-3.5 w-3.5" /> Sunday Reset
+            <Sun className="h-3.5 w-3.5" /> Sunday Reset
           </button>
           <button
             type="button"

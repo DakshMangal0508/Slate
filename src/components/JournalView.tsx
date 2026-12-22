@@ -57,12 +57,10 @@ export function JournalView({
     <div className="space-y-5 overflow-y-auto pb-8">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <p className="text-[11px] font-semibold uppercase tracking-widest text-muted">
-            Daily Reflection
+          <h1 className="text-2xl font-semibold tracking-tight">Journal</h1>
+          <p className="mt-0.5 text-sm text-muted">
+            Daily mood, energy, three good things, and reflection archive.
           </p>
-          <h1 className="font-serif text-3xl font-semibold tracking-tight">
-            How are you, <span className="italic text-accent">really?</span>
-          </h1>
         </div>
         <button type="button" onClick={onOpenCloseDay} className="btn-primary text-xs">
           <MoonStar className="h-3.5 w-3.5" /> Close Day Ritual

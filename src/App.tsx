@@ -1,5 +1,6 @@
 import { AnimatePresence, motion } from 'motion/react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { AuthScreen } from './components/AuthScreen';
 import { BookshelfView } from './components/BookshelfView';
 import { CloseDayModal } from './components/CloseDayModal';
 import { FocusMapView } from './components/FocusMapView';
@@ -8,6 +9,7 @@ import { HabitsStreaksView } from './components/HabitsStreaksView';
 import { JournalView } from './components/JournalView';
 import { SkeletonHandoff } from './components/MicroInteractions';
 import { NotesView } from './components/NotesView';
+import { OnboardingFlow } from './components/OnboardingFlow';
 import { QuickCaptureModal } from './components/QuickCaptureModal';
 import { SettingsView } from './components/SettingsView';
 import { ShaderBackdrop } from './components/ShaderBackdrop';
@@ -18,12 +20,19 @@ import { TopNavBar } from './components/TopNavBar';
 import { WeekView } from './components/WeekView';
 import { createId, getLogicalDate } from './lib/date';
 import { playSound } from './lib/sounds';
-import { buildSeedState, loadState, saveState } from './lib/storage';
+import { buildEmptyState, buildSeedState, loadState, saveState } from './lib/storage';
 import { computeAllStreaks, getDayPillarStatus } from './lib/streaks';
-import { isSupabaseConfigured } from './lib/supabase';
+import { getSupabaseClient, isSupabaseConfigured } from './lib/supabase';
+import {
+  pullAllRemoteState,
+  pushAllLocalState,
+  pushRemoteProfile,
+  subscribeToUserChanges,
+} from './lib/sync';
 import { applyTheme, getThemeDef } from './lib/themes';
 import { getPlatformInfo, type PlatformInfo } from './platform/bridge';
 import type {
+  AuthUser,
   Book,
   BookStatus,
   DailyJournal,
@@ -68,6 +77,8 @@ export function App() {
   const [closeDayOpen, setCloseDayOpen] = useState(false);
   const [sundayResetOpen, setSundayResetOpen] = useState(false);
   const [quickCaptureOpen, setQuickCaptureOpen] = useState(false);
+  const [showAuthScreen, setShowAuthScreen] = useState(() => !loadState().authUser);
+  const [showOnboarding, setShowOnboarding] = useState(false);
   const [focusSession, setFocusSession] = useState<{
     open: boolean;
     minimized: boolean;
@@ -76,6 +87,8 @@ export function App() {
     minutes: number;
   }>({ open: false, minimized: false, title: 'Deep Work Sprint', minutes: 25 });
   const [toast, setToast] = useState<string | null>(null);
+  const applyingRemoteRef = useRef(false);
+  const hasHydratedRemoteRef = useRef(false);
   const [platformInfo, setPlatformInfo] = useState<PlatformInfo>({
     os: 'web',
     arch: 'browser',
@@ -114,6 +127,95 @@ export function App() {
     getPlatformInfo().then(setPlatformInfo);
   }, []);
 
+  // Restore active Supabase cloud session and hydrate full remote state on mount
+  useEffect(() => {
+    const client = getSupabaseClient();
+    if (!client) return;
+    let active = true;
+    client.auth.getSession().then(async ({ data }) => {
+      const sessionUser = data.session?.user;
+      if (!active || !sessionUser) return;
+      const fallbackUser: AuthUser = {
+        id: sessionUser.id,
+        email: sessionUser.email ?? '',
+        displayName:
+          (sessionUser.user_metadata?.full_name as string | undefined) ||
+          sessionUser.email?.split('@')[0] ||
+          'User',
+        mode: 'supabase',
+        createdAt: sessionUser.created_at ?? new Date().toISOString(),
+      };
+      const base = buildEmptyState(fallbackUser);
+      const remote = await pullAllRemoteState(sessionUser.id, base);
+      if (!active) return;
+      applyingRemoteRef.current = true;
+      hasHydratedRemoteRef.current = true;
+      const displayName = remote?.profile?.displayName || fallbackUser.displayName;
+      setState({
+        ...base,
+        ...(remote ?? {}),
+        authUser: { ...fallbackUser, displayName },
+        profile: {
+          ...base.profile,
+          ...(remote?.profile ?? {}),
+          id: sessionUser.id,
+          displayName,
+        },
+        outbox: [],
+      });
+      setShowAuthScreen(false);
+      if (remote?.profile && remote.profile.hasCompletedOnboarding === false) {
+        setShowOnboarding(true);
+      }
+      window.setTimeout(() => {
+        applyingRemoteRef.current = false;
+      }, 150);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Realtime cross-device updates (desktop <-> mobile)
+  useEffect(() => {
+    if (state.authUser?.mode !== 'supabase') return;
+    const userId = state.authUser.id;
+    let pullTimer: number | null = null;
+    const unsubscribe = subscribeToUserChanges(userId, () => {
+      if (pullTimer) window.clearTimeout(pullTimer);
+      pullTimer = window.setTimeout(async () => {
+        const remote = await pullAllRemoteState(userId, state);
+        if (!remote) return;
+        applyingRemoteRef.current = true;
+        setState((prev) => ({
+          ...prev,
+          ...remote,
+          authUser: prev.authUser,
+          outbox: [],
+        }));
+        window.setTimeout(() => {
+          applyingRemoteRef.current = false;
+        }, 150);
+      }, 500);
+    });
+    return () => {
+      if (pullTimer) window.clearTimeout(pullTimer);
+      unsubscribe();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state.authUser?.id, state.authUser?.mode]);
+
+  // Debounced auto-push to Supabase after local edits (skipped during remote hydrate)
+  useEffect(() => {
+    if (state.authUser?.mode !== 'supabase') return;
+    if (!hasHydratedRemoteRef.current || applyingRemoteRef.current) return;
+    const userId = state.authUser.id;
+    const timer = window.setTimeout(() => {
+      pushAllLocalState(userId, state).catch(() => {});
+    }, 1000);
+    return () => window.clearTimeout(timer);
+  }, [state]);
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
@@ -147,6 +249,9 @@ export function App() {
   const updateProfile = (patch: Partial<Profile>) => {
     const updatedAt = new Date().toISOString();
     if (patch.theme) snd('switch');
+    if (state.authUser?.mode === 'supabase') {
+      pushRemoteProfile(state.authUser.id, patch).catch(() => {});
+    }
     setState((prev) => ({
       ...prev,
       profile: { ...prev.profile, ...patch, updatedAt },
@@ -330,7 +435,7 @@ export function App() {
     );
     const becomingDone = !prevLog?.completed;
     snd(becomingDone ? 'bloom' : 'tick');
-    if (becomingDone) showToast(`${habit.title} — in bloom 🌸`);
+    if (becomingDone) showToast(`${habit.title} completed`);
     setState((prev) => {
       const existing = prev.habitLogs.find(
         (l) => l.habitId === habit.id && l.localDate === date
@@ -379,7 +484,7 @@ export function App() {
         const nextVal = Math.max(0, existing.value + delta);
         if (!existing.completed && nextVal >= habit.goalValue) {
           snd('bloom');
-          showToast(`${habit.title} target reached ✨`);
+          showToast(`${habit.title} target reached`);
         }
         return {
           ...prev,
@@ -455,7 +560,7 @@ export function App() {
       .reduce((s, w) => s + w.amountMl, 0);
     if (prevSum < state.profile.waterGoalMl && prevSum + amountMl >= state.profile.waterGoalMl) {
       snd('streak');
-      showToast('Hydration goal reached! 💧');
+      showToast('Hydration goal reached');
     } else {
       snd('water');
       showToast(`+${amountMl} ml water`);
@@ -549,7 +654,7 @@ export function App() {
     const now = new Date().toISOString();
     if (patch.dayClosedAt) {
       snd('streak');
-      showToast('Day closed & streak updated ✨');
+      showToast('Day closed and streak updated');
     }
     setState((prev) => {
       const existing = prev.journals.find((j) => j.localDate === date);
@@ -648,6 +753,12 @@ export function App() {
   };
 
   const deleteRecurringRule = (id: string) => {
+    if (state.authUser?.mode === 'supabase') {
+      const client = getSupabaseClient();
+      if (client) {
+        client.from('recurring_rules').delete().eq('id', id).eq('user_id', state.authUser.id).then();
+      }
+    }
     setState((prev) => ({
       ...prev,
       recurringRules: prev.recurringRules.filter((r) => r.id !== id),
@@ -746,6 +857,12 @@ export function App() {
 
   const deleteFocusGoal = (id: string) => {
     snd('tick');
+    if (state.authUser?.mode === 'supabase') {
+      const client = getSupabaseClient();
+      if (client) {
+        client.from('focus_goals').delete().eq('id', id).eq('user_id', state.authUser.id).then();
+      }
+    }
     setState((prev) => ({
       ...prev,
       focusGoals: prev.focusGoals.filter((g) => g.id !== id),
@@ -805,7 +922,7 @@ export function App() {
         const justFinished = b.status !== 'finished' && nextPages >= b.totalPages;
         if (justFinished) {
           snd('streak');
-          showToast(`Finished "${b.title}"! 🎉`);
+          showToast(`Finished "${b.title}"`);
         }
         return {
           ...b,
@@ -832,11 +949,192 @@ export function App() {
 
   const deleteBook = (id: string) => {
     snd('tick');
+    if (state.authUser?.mode === 'supabase') {
+      const client = getSupabaseClient();
+      if (client) {
+        client.from('books').delete().eq('id', id).eq('user_id', state.authUser.id).then();
+      }
+    }
     setState((prev) => ({
       ...prev,
       books: prev.books.filter((b) => b.id !== id),
     }));
     showToast('Removed book from Shelf');
+  };
+
+  const handleAuthenticated = async (user: AuthUser, isNewAccount: boolean) => {
+    snd('complete');
+    if (user.mode === 'supabase') {
+      const base = buildEmptyState(user);
+      if (isNewAccount) {
+        applyingRemoteRef.current = true;
+        hasHydratedRemoteRef.current = true;
+        setState(base);
+        setShowAuthScreen(false);
+        setShowOnboarding(true);
+        window.setTimeout(() => {
+          applyingRemoteRef.current = false;
+        }, 150);
+        return;
+      }
+      const remote = await pullAllRemoteState(user.id, base);
+      const mergedName = remote?.profile?.displayName || user.displayName;
+      applyingRemoteRef.current = true;
+      hasHydratedRemoteRef.current = true;
+      setState({
+        ...base,
+        ...(remote ?? {}),
+        authUser: { ...user, displayName: mergedName },
+        profile: {
+          ...base.profile,
+          ...(remote?.profile ?? {}),
+          id: user.id,
+          displayName: mergedName,
+        },
+        outbox: [],
+      });
+      setShowAuthScreen(false);
+      window.setTimeout(() => {
+        applyingRemoteRef.current = false;
+      }, 150);
+      if (remote?.profile && !remote.profile.hasCompletedOnboarding) {
+        setShowOnboarding(true);
+      } else {
+        showToast(`Welcome back, ${mergedName}`);
+      }
+      return;
+    }
+
+    // Local account mode
+    setState((prev) => {
+      const base = isNewAccount ? buildEmptyState(user) : prev;
+      return {
+        ...base,
+        authUser: user,
+        profile: { ...base.profile, id: user.id, displayName: user.displayName },
+      };
+    });
+    setShowAuthScreen(false);
+    if (isNewAccount || !state.profile.hasCompletedOnboarding) {
+      setShowOnboarding(true);
+    } else {
+      showToast(`Welcome back, ${user.displayName}`);
+    }
+  };
+
+  const handleSignOut = async () => {
+    const client = getSupabaseClient();
+    if (client) {
+      await client.auth.signOut().catch(() => {});
+    }
+    snd('switch');
+    setState((prev) => ({ ...prev, authUser: null }));
+    setShowOnboarding(false);
+    setShowAuthScreen(true);
+  };
+
+  const handleOnboardingComplete = (payload: {
+    displayName: string;
+    focusYearTitle: string;
+    dayStartHour: number;
+    waterGoalMl: number;
+    waterUnit: 'ml' | 'oz';
+    theme: Profile['theme'];
+    shaderStyle: Profile['shaderStyle'];
+    glassOpacity: number;
+    starterHabits: Array<{ title: string; goalType: 'boolean' | 'numeric'; goalValue: number; unit?: string }>;
+    topThree: string[];
+  }) => {
+    const now = new Date().toISOString();
+    snd('streak');
+    setState((prev) => {
+      const existingHabitTitles = new Set(prev.habits.map((h) => h.title.toLowerCase()));
+      const newHabits: Habit[] = payload.starterHabits
+        .filter((h) => !existingHabitTitles.has(h.title.toLowerCase()))
+        .map((h, idx) => ({
+          id: createId(),
+          title: h.title,
+          icon: 'circle',
+          color: 'accent',
+          scheduleType: 'daily',
+          goalType: h.goalType,
+          goalValue: h.goalValue,
+          unit: h.unit,
+          position: prev.habits.length + idx,
+          createdAt: now,
+          updatedAt: now,
+        }));
+
+      const newTasks = payload.topThree.map((title, idx) => ({
+        id: createId(),
+        title,
+        scheduledDate: logicalToday,
+        isTopThree: true,
+        topThreeRank: (idx + 1) as 1 | 2 | 3,
+        priority: 'top' as const,
+        status: 'todo' as const,
+        estimatedMinutes: 45,
+        subtasks: [],
+        tags: ['day-1'],
+        position: idx,
+        createdAt: now,
+        updatedAt: now,
+      }));
+
+      return {
+        ...prev,
+        profile: {
+          ...prev.profile,
+          displayName: payload.displayName,
+          focusYearTitle: payload.focusYearTitle,
+          dayStartHour: payload.dayStartHour,
+          waterGoalMl: payload.waterGoalMl,
+          waterUnit: payload.waterUnit,
+          theme: payload.theme,
+          shaderStyle: payload.shaderStyle,
+          glassOpacity: payload.glassOpacity,
+          hasCompletedOnboarding: true,
+          updatedAt: now,
+        },
+        habits: newHabits.length > 0 ? [...prev.habits, ...newHabits] : prev.habits,
+        tasks: newTasks.length > 0 ? [...newTasks, ...prev.tasks] : prev.tasks,
+      };
+    });
+    setShowOnboarding(false);
+    if (state.authUser?.mode === 'supabase') {
+      pushRemoteProfile(state.authUser.id, {
+        displayName: payload.displayName,
+        focusYearTitle: payload.focusYearTitle,
+        dayStartHour: payload.dayStartHour,
+        waterGoalMl: payload.waterGoalMl,
+        waterUnit: payload.waterUnit,
+        theme: payload.theme,
+        shaderStyle: payload.shaderStyle,
+        glassOpacity: payload.glassOpacity,
+        hasCompletedOnboarding: true,
+      }).catch(() => {});
+    }
+    setActiveView('today');
+    showToast(`Welcome to Slate, ${payload.displayName}`);
+  };
+
+  const handleSyncNow = async () => {
+    if (state.authUser?.mode !== 'supabase') return;
+    await pushAllLocalState(state.authUser.id, state);
+    const remote = await pullAllRemoteState(state.authUser.id, state);
+    if (remote) {
+      applyingRemoteRef.current = true;
+      setState((prev) => ({
+        ...prev,
+        ...remote,
+        authUser: prev.authUser,
+        outbox: [],
+      }));
+      window.setTimeout(() => {
+        applyingRemoteRef.current = false;
+      }, 150);
+    }
+    showToast('Cloud sync complete');
   };
 
   const resetDemoData = () => {
@@ -845,6 +1143,32 @@ export function App() {
     setSelectedDate(getLogicalDate(new Date(), fresh.profile.dayStartHour));
     showToast('Demo data reset');
   };
+
+  if (showAuthScreen) {
+    return (
+      <AuthScreen
+        theme={themeDef}
+        shaderStyle={state.profile.shaderStyle}
+        shaderSpeed={state.profile.shaderSpeed}
+        onAuthenticated={handleAuthenticated}
+        onSkipDemo={() => {
+          snd('switch');
+          setShowAuthScreen(false);
+        }}
+      />
+    );
+  }
+
+  if (showOnboarding) {
+    return (
+      <OnboardingFlow
+        profile={state.profile}
+        activeTheme={themeDef}
+        onLivePreview={updateProfile}
+        onComplete={handleOnboardingComplete}
+      />
+    );
+  }
 
   return (
     <div className="relative flex h-screen w-screen flex-col overflow-hidden bg-bg text-text">
@@ -1041,6 +1365,12 @@ export function App() {
                 state={state}
                 platformInfo={platformInfo}
                 onUpdateProfile={updateProfile}
+                onReplayOnboarding={() => {
+                  snd('switch');
+                  setShowOnboarding(true);
+                }}
+                onSignOut={handleSignOut}
+                onSyncNow={handleSyncNow}
                 onResetDemoData={resetDemoData}
               />
             )}
@@ -1105,7 +1435,7 @@ export function App() {
           if (northStar) {
             addQuickNote('Weekly North Star', northStar);
           }
-          showToast('Sunday Reset complete — ready for the week! ✨');
+          showToast('Sunday Reset complete');
         }}
       />
 
@@ -1129,7 +1459,7 @@ export function App() {
               toggleBlockComplete(blkId);
             }
           }
-          showToast('Focus session complete — streak locked! ✨');
+          showToast('Focus session complete');
         }}
       />
 

@@ -2,7 +2,6 @@ import {
   BookMarked,
   CheckCircle2,
   Plus,
-  Sparkles,
   Star,
   Trash2,
 } from 'lucide-react';
@@ -85,12 +84,10 @@ export function BookshelfView({
       {/* Header */}
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <p className="text-[11px] font-semibold uppercase tracking-widest text-muted">
-            Reading Library
+          <h1 className="text-2xl font-semibold tracking-tight">Bookshelf</h1>
+          <p className="mt-0.5 text-sm text-muted">
+            Track reading progress and link an active book to Today.
           </p>
-          <h1 className="font-serif text-3xl font-semibold tracking-tight">
-            Your <span className="italic text-accent">Bookshelf</span>
-          </h1>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -260,7 +257,7 @@ export function BookshelfView({
                                 : 'bg-surface-2/80 text-text hover:bg-accent-soft hover:text-accent'
                             }`}
                           >
-                            <Sparkles className="h-3 w-3" />
+                            <BookMarked className="h-3 w-3" />
                             {book.isActive ? 'Linked to Today' : 'Track on Today'}
                           </button>
                         ) : (

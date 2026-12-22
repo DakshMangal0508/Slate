@@ -3,15 +3,18 @@ import {
   Check,
   Cloud,
   Download,
+  LogOut,
   Palette,
+  RefreshCw,
   RotateCcw,
   ShieldCheck,
-  Sparkles,
+  SlidersHorizontal,
+  UserCheck,
   Volume2,
 } from 'lucide-react';
 import { useState } from 'react';
 import { exportAsJson, exportAsMarkdown } from '../lib/storage';
-import { getSupabaseClient, isSupabaseConfigured } from '../lib/supabase';
+import { isSupabaseConfigured } from '../lib/supabase';
 import { getThemeDef, THEMES, type ThemeId } from '../lib/themes';
 import { sendDesktopNotification, type PlatformInfo } from '../platform/bridge';
 import type { PlannerState, Profile, ShaderVariant, WaterUnit } from '../types/planner';
@@ -28,6 +31,9 @@ interface SettingsViewProps {
   state: PlannerState;
   platformInfo: PlatformInfo;
   onUpdateProfile: (patch: Partial<Profile>) => void;
+  onReplayOnboarding: () => void;
+  onSignOut: () => void;
+  onSyncNow: () => void;
   onResetDemoData: () => void;
 }
 
@@ -43,25 +49,14 @@ function downloadText(filename: string, content: string, mime: string) {
 
 export function SettingsView({
   state,
-  platformInfo,
   onUpdateProfile,
+  onReplayOnboarding,
+  onSignOut,
+  onSyncNow,
   onResetDemoData,
 }: SettingsViewProps) {
-  const [email, setEmail] = useState('');
-  const [authStatus, setAuthStatus] = useState<string | null>(null);
   const [notifStatus, setNotifStatus] = useState<string | null>(null);
-
-  const handleMagicLink = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const client = getSupabaseClient();
-    if (!client) {
-      setAuthStatus('Copy .env.example to .env and add your Supabase URL & publishable key.');
-      return;
-    }
-    if (!email.trim()) return;
-    const { error } = await client.auth.signInWithOtp({ email: email.trim() });
-    setAuthStatus(error ? error.message : 'Magic link sent! Check your inbox.');
-  };
+  const isCloudSignedIn = state.authUser?.mode === 'supabase';
 
   const handleTestNotification = async () => {
     await sendDesktopNotification(
@@ -75,14 +70,52 @@ export function SettingsView({
 
   return (
     <div className="space-y-5 overflow-y-auto pb-10">
-      <header>
-        <p className="text-[11px] font-semibold uppercase tracking-widest text-muted">
-          Personalize
-        </p>
-        <h1 className="font-serif text-3xl font-semibold tracking-tight">
-          Themes, Rhythm &amp; <span className="italic text-accent">Sync</span>
-        </h1>
+      <header className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
+          <p className="mt-0.5 text-sm text-muted">
+            Account, appearance, shaders, and daily preferences.
+          </p>
+        </div>
       </header>
+
+      {/* Account & Onboarding Card */}
+      <SpotlightCard className="flex flex-wrap items-center justify-between gap-4 p-5">
+        <div className="flex items-center gap-3.5">
+          <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-accent-soft text-accent">
+            <UserCheck className="h-5 w-5" />
+          </div>
+          <div>
+            <div className="flex items-center gap-2">
+              <span className="text-sm font-semibold text-text">
+                {state.authUser?.displayName ?? profile.displayName}
+              </span>
+              <span className="rounded-full bg-surface-2/80 px-2 py-0.5 text-[10px] font-medium text-muted">
+                {isCloudSignedIn ? 'Cloud' : 'Guest'}
+              </span>
+            </div>
+            <div className="text-xs text-muted">
+              {state.authUser?.email ?? 'Local session without cloud backup'}
+            </div>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={onReplayOnboarding}
+            className="btn-ghost text-xs"
+          >
+            <SlidersHorizontal className="h-3.5 w-3.5" /> Setup wizard
+          </button>
+          <button
+            type="button"
+            onClick={onSignOut}
+            className="btn-ghost text-xs text-danger hover:border-danger/45"
+          >
+            <LogOut className="h-3.5 w-3.5" /> {state.authUser ? 'Sign out' : 'Sign in'}
+          </button>
+        </div>
+      </SpotlightCard>
 
       {/* Live Paper Shader Theme Gallery */}
       <SpotlightCard className="p-5">
@@ -147,11 +180,11 @@ export function SettingsView({
       <SpotlightCard className="space-y-5 p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <Sparkles className="h-4 w-4 text-accent" />
+            <SlidersHorizontal className="h-4 w-4 text-accent" />
             <div>
-              <h2 className="text-sm font-semibold">Living Background Shader &amp; Glass</h2>
+              <h2 className="text-sm font-semibold">Background Shader &amp; Glass</h2>
               <p className="text-xs text-muted">
-                Choose the animated Paper Shader running behind your frosted glass cards.
+                Pick a shader style, motion speed, and card opacity.
               </p>
             </div>
           </div>
@@ -341,52 +374,64 @@ export function SettingsView({
             <div className="mb-2 flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Cloud className="h-4 w-4 text-accent" />
-                <h2 className="text-sm font-semibold">Supabase Cloud Sync</h2>
+                <h2 className="text-sm font-semibold">Cloud Sync &amp; Data</h2>
               </div>
               <span
                 className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                  isSupabaseConfigured ? 'bg-success/15 text-success' : 'bg-warn/15 text-warn'
+                  isCloudSignedIn
+                    ? 'bg-success/15 text-success'
+                    : isSupabaseConfigured
+                    ? 'bg-surface-2 text-muted'
+                    : 'bg-warn/15 text-warn'
                 }`}
               >
-                {isSupabaseConfigured ? 'Connected' : 'Local Mode'}
+                {isCloudSignedIn
+                  ? 'Active'
+                  : isSupabaseConfigured
+                  ? 'Signed out'
+                  : 'Offline only'}
               </span>
             </div>
+
             <p className="text-xs leading-relaxed text-muted">
-              {isSupabaseConfigured
-                ? 'Supabase keys detected. Sign in to sync across Windows, macOS, and Linux.'
-                : 'Runs 100% locally right now. Copy .env.example to .env and apply supabase/migrations/20261220000000_initial_schema.sql to enable multi-device sync.'}
+              {isCloudSignedIn
+                ? `Tasks, time blocks, habits, water, notes, books, and profile sync automatically for ${state.authUser?.email}.`
+                : isSupabaseConfigured
+                ? 'Supabase is configured for this app. Sign in to sync across devices.'
+                : 'Running locally on this device. Add your Supabase keys in .env to enable cloud sync.'}
             </p>
-            <form onSubmit={handleMagicLink} className="mt-4 flex gap-2">
-              <input
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="you@example.com"
-                className="input-field text-xs"
-              />
-              <button
-                type="submit"
-                disabled={!isSupabaseConfigured}
-                className="btn-primary shrink-0 text-xs"
-              >
-                Sign in
-              </button>
-            </form>
-            {authStatus && <p className="mt-2 text-xs text-muted">{authStatus}</p>}
-            <div className="mt-4 rounded-xl bg-bg/70 p-3 text-[11px] text-muted">
-              <div>
-                <strong>Runtime:</strong> {platformInfo.runtime} ({platformInfo.os})
-              </div>
-              <div>
-                <strong>Queued sync mutations:</strong> {state.outbox.length}
-              </div>
+
+            {isCloudSignedIn && state.lastSyncedAt && (
+              <p className="mt-1.5 text-[11px] text-muted">
+                Last synced: {new Date(state.lastSyncedAt).toLocaleTimeString()}
+              </p>
+            )}
+
+            <div className="mt-4 flex flex-wrap items-center gap-2">
+              {isCloudSignedIn ? (
+                <ProgressMorphButton
+                  label="Sync now"
+                  doneLabel="Synced"
+                  icon={<RefreshCw className="h-3.5 w-3.5" />}
+                  onAction={onSyncNow}
+                  className="btn-primary text-xs"
+                />
+              ) : (
+                <button
+                  type="button"
+                  onClick={onSignOut}
+                  className="btn-primary text-xs"
+                >
+                  Sign in to sync
+                </button>
+              )}
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 border-t border-border/70 pt-3">
+          <div className="flex flex-wrap items-center gap-2 border-t border-border/50 pt-3">
             <ProgressMorphButton
-              label="JSON"
-              doneLabel="Exported"
+              label="Export JSON"
+              doneLabel="Saved"
               icon={<Download className="h-3.5 w-3.5" />}
               className="btn-ghost text-xs"
               onAction={() =>
@@ -394,8 +439,8 @@ export function SettingsView({
               }
             />
             <ProgressMorphButton
-              label="Markdown"
-              doneLabel="Exported"
+              label="Export Markdown"
+              doneLabel="Saved"
               icon={<Download className="h-3.5 w-3.5" />}
               className="btn-ghost text-xs"
               onAction={() =>

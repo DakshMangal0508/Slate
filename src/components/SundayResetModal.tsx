@@ -5,8 +5,8 @@ import {
   CheckCircle2,
   Droplets,
   Flame,
-  Sparkles,
   Star,
+  Sun,
   Trash2,
   X,
 } from 'lucide-react';
@@ -113,11 +113,11 @@ export function SundayResetModal({
         {/* Header */}
         <div className="mb-4 flex items-start justify-between gap-2">
           <div>
-            <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-accent">
-              <Sparkles className="h-3.5 w-3.5" /> Sunday Reset
+            <div className="flex items-center gap-1.5 text-xs font-medium text-accent">
+              <Sun className="h-3.5 w-3.5" /> Weekly review
             </div>
-            <h2 className="mt-0.5 font-serif text-2xl font-semibold">
-              Weekly Review Ritual
+            <h2 className="mt-0.5 text-2xl font-semibold tracking-tight">
+              Sunday Reset
             </h2>
           </div>
           <button
@@ -136,9 +136,9 @@ export function SundayResetModal({
           onChange={setStep}
           className="mb-5 w-full rounded-full"
           options={[
-            { value: 1, label: '1 · Week Wins' },
-            { value: 2, label: `2 · Triage (${openLeftovers.length})` },
-            { value: 3, label: '3 · Next Week' },
+            { value: 1, label: 'Wins' },
+            { value: 2, label: `Triage (${openLeftovers.length})` },
+            { value: 3, label: 'Next Week' },
           ]}
         />
 
@@ -320,8 +320,8 @@ export function SundayResetModal({
           ) : (
             <ProgressMorphButton
               label="Complete Sunday Reset"
-              doneLabel="Week Ready!"
-              icon={<Sparkles className="h-3.5 w-3.5" />}
+              doneLabel="Week Ready"
+              icon={<CheckCircle2 className="h-3.5 w-3.5" />}
               onAction={handleComplete}
               className="btn-primary text-xs"
             />

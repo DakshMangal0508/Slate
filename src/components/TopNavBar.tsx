@@ -10,7 +10,6 @@ import {
   Play,
   Repeat,
   Settings,
-  Sparkles,
   StickyNote,
   Sun,
   Volume2,
@@ -35,7 +34,7 @@ interface TopNavBarProps {
 }
 
 const NAV_ITEMS: Array<{ id: NavView; label: string; icon: typeof LayoutGrid }> = [
-  { id: 'today', label: 'Today', icon: Sparkles },
+  { id: 'today', label: 'Today', icon: Sun },
   { id: 'week', label: 'Week', icon: CalendarDays },
   { id: 'focus-map', label: '2027 Map', icon: Compass },
   { id: 'habits', label: 'Streaks', icon: Flame },
@@ -81,7 +80,7 @@ export function TopNavBar({
           <LayoutGrid className="h-4 w-4" />
         </div>
         <div className="flex items-baseline gap-2">
-          <span className="font-serif text-[20px] font-semibold tracking-tight text-text">
+          <span className="text-[18px] font-semibold tracking-tight text-text">
             Slate
           </span>
           <span className="tabular inline-flex items-center gap-0.5 rounded-full bg-accent-soft/90 px-1.5 py-0.5 text-[10px] font-bold text-accent backdrop-blur-md">
@@ -166,10 +165,10 @@ export function TopNavBar({
             items={[
               { label: 'Start Focus Timer', icon: <Play className="h-3.5 w-3.5 fill-current text-accent" />, onClick: onOpenFocusTimer },
               { label: 'Sunday Reset', icon: <Sun className="h-3.5 w-3.5 text-warn" />, onClick: onOpenSundayReset },
-              { label: 'Jump to Today', icon: <Sparkles className="h-3.5 w-3.5 text-accent" />, onClick: onJumpToday },
-              { label: 'Close Day Ritual', icon: <MoonStar className="h-3.5 w-3.5 text-water" />, onClick: onOpenCloseDay },
+              { label: 'Jump to Today', icon: <CalendarDays className="h-3.5 w-3.5 text-accent" />, onClick: onJumpToday },
+              { label: 'Close Day', icon: <MoonStar className="h-3.5 w-3.5 text-water" />, onClick: onOpenCloseDay },
               { label: 'Quick Capture', icon: <Zap className="h-3.5 w-3.5 text-accent" />, hint: '⌘K', onClick: onOpenQuickCapture },
-              { label: 'Themes & Sync', icon: <Settings className="h-3.5 w-3.5 text-muted" />, onClick: () => onSelectView('settings') },
+              { label: 'Settings', icon: <Settings className="h-3.5 w-3.5 text-muted" />, onClick: () => onSelectView('settings') },
             ]}
           />
         </div>

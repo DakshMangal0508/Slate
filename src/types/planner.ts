@@ -23,6 +23,14 @@ export type ShaderVariant =
   | 'god-rays'
   | 'static-mesh';
 
+export interface AuthUser {
+  id: string;
+  email: string;
+  displayName: string;
+  mode: 'supabase' | 'local';
+  createdAt: string;
+}
+
 export interface Profile {
   id: string;
   displayName: string;
@@ -40,6 +48,7 @@ export interface Profile {
   soundEnabled: boolean;
   streakFreezeBalance: number;
   focusYearTitle: string;
+  hasCompletedOnboarding: boolean;
   updatedAt: string;
 }
 
@@ -227,6 +236,7 @@ export interface OutboxMutation {
 }
 
 export interface PlannerState {
+  authUser: AuthUser | null;
   profile: Profile;
   tasks: Task[];
   timeBlocks: TimeBlock[];

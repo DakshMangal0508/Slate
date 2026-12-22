@@ -5,7 +5,7 @@ import {
   LayoutGrid,
   Orbit,
   Plus,
-  Sparkles,
+  Target,
   Trash2,
 } from 'lucide-react';
 import { useState } from 'react';
@@ -184,12 +184,10 @@ export function FocusMapView({
       {/* Header strip with Orbit / Grid toggle */}
       <header className="flex shrink-0 flex-wrap items-center justify-between gap-3">
         <div>
-          <p className="text-[11px] font-semibold uppercase tracking-widest text-muted">
-            Where you&apos;re headed
+          <h1 className="text-2xl font-semibold tracking-tight">{yearTitle}</h1>
+          <p className="mt-0.5 text-sm text-muted">
+            Long-range goals and milestones connected to your daily plan.
           </p>
-          <h1 className="font-serif text-3xl font-semibold tracking-tight">
-            {yearTitle} <span className="italic text-accent">Map</span>
-          </h1>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -320,7 +318,7 @@ export function FocusMapView({
                       boxShadow: `0 0 58px -12px ${theme.accentHex}99, inset 0 0 28px -12px ${theme.accent2Hex}88`,
                     }}
                   >
-                    <Sparkles className="mb-1 h-4 w-4 text-accent" />
+                    <Target className="mb-1 h-4 w-4 text-accent" />
                     {editingTitle ? (
                       <input
                         autoFocus

@@ -67,12 +67,10 @@ export function HabitsStreaksView({
     <div className="space-y-5 overflow-y-auto pb-8">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <p className="text-[11px] font-semibold uppercase tracking-widest text-muted">
-            Momentum Engine
+          <h1 className="text-2xl font-semibold tracking-tight">Habits &amp; Streaks</h1>
+          <p className="mt-0.5 text-sm text-muted">
+            Track daily consistency, freezes, and 12-week completion history.
           </p>
-          <h1 className="font-serif text-3xl font-semibold tracking-tight">
-            Habits &amp; <span className="italic text-accent">Streaks</span>
-          </h1>
         </div>
         <div className="flex items-center gap-2 rounded-full border border-border/85 bg-surface/75 px-3.5 py-2 text-xs backdrop-blur-xl">
           <ShieldCheck className="h-4 w-4 text-water" />

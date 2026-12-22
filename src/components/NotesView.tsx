@@ -62,7 +62,7 @@ export function NotesView({
     <div className="space-y-5 overflow-y-auto pb-8">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="font-serif text-2xl font-semibold tracking-tight">Quick Notes</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">Notes</h1>
           <p className="mt-0.5 text-sm text-muted">
             Fast scratchpad for thoughts, links, and rough ideas—turn any note into a task in one click.
           </p>

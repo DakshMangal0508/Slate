@@ -1,9 +1,77 @@
-import type { PlannerState } from '../types/planner';
+import type { AuthUser, PlannerState } from '../types/planner';
 import { addDays, createId, getLogicalDate } from './date';
 import { THEMES, type ThemeId } from './themes';
 
 const STORAGE_KEY = 'slate_state_v1';
 const LEGACY_STORAGE_KEY = 'dayframe_state_v2';
+
+/**
+ * Clean empty workspace for newly created cloud accounts (no fake demo history).
+ */
+export function buildEmptyState(user: AuthUser): PlannerState {
+  const now = new Date().toISOString();
+  return {
+    authUser: user,
+    profile: {
+      id: user.id,
+      displayName: user.displayName,
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
+      dayStartHour: 4,
+      waterGoalMl: 2500,
+      waterUnit: 'ml',
+      waterPresetsMl: [250, 500],
+      workdayStartHour: 6,
+      workdayEndHour: 22,
+      theme: 'midnight-mint',
+      shaderStyle: 'mesh',
+      shaderSpeed: 0.28,
+      glassOpacity: 0.38,
+      soundEnabled: true,
+      streakFreezeBalance: 2,
+      focusYearTitle: '2027 FOCUS',
+      hasCompletedOnboarding: false,
+      updatedAt: now,
+    },
+    tasks: [],
+    timeBlocks: [],
+    habits: [],
+    habitLogs: [],
+    waterLogs: [],
+    journals: [],
+    quickNotes: [],
+    recurringRules: [],
+    dayTemplates: [
+      {
+        id: createId(),
+        name: 'Deep Work Weekday',
+        description: 'Two protected focus blocks, midday reset, and afternoon wrap.',
+        morningPrompt: 'What is the one thing that matters most today?',
+        items: [
+          { id: createId(), itemType: 'time_block', title: 'Deep work block I', startMin: 540, durationMin: 90, priority: 'top' },
+          { id: createId(), itemType: 'time_block', title: 'Messages & admin', startMin: 660, durationMin: 45, priority: 'medium' },
+          { id: createId(), itemType: 'time_block', title: 'Midday break & walk', startMin: 750, durationMin: 60, priority: 'low' },
+          { id: createId(), itemType: 'time_block', title: 'Deep work block II', startMin: 840, durationMin: 90, priority: 'high' },
+          { id: createId(), itemType: 'task', title: 'Pick tomorrow Top 3 before wrapping up', priority: 'medium' },
+        ],
+      },
+      {
+        id: createId(),
+        name: 'Slow Sunday Reset',
+        description: 'Weekly review, light planning, and recharge.',
+        morningPrompt: 'What would make the coming week feel manageable?',
+        items: [
+          { id: createId(), itemType: 'task', title: 'Weekly review & calendar glance', priority: 'high', isTopThree: true },
+          { id: createId(), itemType: 'time_block', title: 'Plan upcoming week', startMin: 600, durationMin: 60, priority: 'high' },
+        ],
+      },
+    ],
+    focusGoals: [],
+    books: [],
+    lastWeeklyReviewAt: null,
+    outbox: [],
+    lastSyncedAt: null,
+  };
+}
 
 export function buildSeedState(): PlannerState {
   const now = new Date().toISOString();
@@ -128,6 +196,7 @@ export function buildSeedState(): PlannerState {
   }
 
   return {
+    authUser: null,
     profile: {
       id: 'local-user',
       displayName: 'Alex',
@@ -145,6 +214,7 @@ export function buildSeedState(): PlannerState {
       soundEnabled: true,
       streakFreezeBalance: 2,
       focusYearTitle: '2027 FOCUS',
+      hasCompletedOnboarding: false,
       updatedAt: now,
     },
     tasks: [
@@ -645,6 +715,7 @@ export function loadState(): PlannerState {
     }
     return {
       ...parsed,
+      authUser: parsed.authUser ?? null,
       profile: {
         ...parsed.profile,
         theme: normalizeTheme(parsed.profile.theme),
@@ -656,6 +727,7 @@ export function loadState(): PlannerState {
             : parsed.profile.glassOpacity,
         soundEnabled: parsed.profile.soundEnabled ?? true,
         focusYearTitle: parsed.profile.focusYearTitle || '2027 FOCUS',
+        hasCompletedOnboarding: parsed.profile.hasCompletedOnboarding ?? true,
       },
       focusGoals: parsed.focusGoals ?? buildSeedState().focusGoals,
       books: parsed.books ?? buildSeedState().books,

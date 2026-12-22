@@ -72,47 +72,29 @@ export function GardenHeroBanner({
         }}
       />
 
-      {/* Soft glowing orb */}
-      <motion.div
-        animate={{ y: [0, -6, 0], opacity: [0.65, 0.9, 0.65] }}
-        transition={{ duration: 7, repeat: Infinity, ease: 'easeInOut' }}
-        className="pointer-events-none absolute right-12 top-5 h-16 w-16 rounded-full blur-sm"
-        style={{
-          background:
-            'radial-gradient(circle, #fff8e1 0%, #ffad0a88 55%, transparent 78%)',
-        }}
-      />
-
-      {/* Content */}
+      {/* Content — clean hierarchy, no pill-above-headline or blurry orb */}
       <div className="relative z-10 flex flex-wrap items-end justify-between gap-4 px-6 pb-11 pt-5">
         <div className="max-w-xl">
-          <div className="mb-1 inline-flex items-center gap-2 rounded-full border border-white/25 bg-black/25 px-2.5 py-0.5 text-[11px] font-medium text-white/95 backdrop-blur-md">
-            <span>{formatLongDate(dateStr)}</span>
-            <span className="opacity-55">·</span>
-            <span>
-              {habitsCompleted} of {habitsTotal} in bloom
-            </span>
-          </div>
-          <h1 className="font-serif text-3xl font-semibold tracking-tight text-white drop-shadow-sm">
-            {isToday ? `${getGreeting()}, ` : ''}
-            <span className="italic text-[#ffe0a3]">
-              {isToday ? displayName : formatLongDate(dateStr)}
-            </span>
+          <p className="text-xs font-medium text-white/80">
+            {formatLongDate(dateStr)} — {habitsCompleted} of {habitsTotal} habits done
+          </p>
+          <h1 className="mt-1 text-3xl font-semibold tracking-tight text-white">
+            {isToday ? `${getGreeting()}, ${displayName}` : formatLongDate(dateStr)}
           </h1>
           <input
             value={intention}
             onChange={(e) => onEditIntention(e.target.value)}
-            placeholder="Write one calm intention for today..."
-            className="mt-2 w-full max-w-md rounded-xl border border-white/25 bg-black/25 px-3 py-1.5 text-xs text-white placeholder:text-white/65 backdrop-blur-md transition focus:border-white/50 focus:outline-none"
+            placeholder="Main focus for today..."
+            className="mt-2.5 w-full max-w-md rounded-xl border border-white/25 bg-black/25 px-3 py-1.5 text-xs text-white placeholder:text-white/60 backdrop-blur-md transition focus:border-white/50 focus:outline-none"
           />
         </div>
 
         <MagneticButton
           onClick={onOpenCloseDay}
           strength={0.25}
-          className="rounded-full border border-white/30 bg-white/20 px-4 py-2 text-xs font-semibold text-white backdrop-blur-md transition hover:bg-white/30"
+          className="rounded-full border border-white/30 bg-white/18 px-4 py-2 text-xs font-semibold text-white backdrop-blur-md transition hover:bg-white/28"
         >
-          {dayClosed ? 'Edit evening reflection ✨' : 'Close today ritual →'}
+          {dayClosed ? 'Edit reflection' : 'Close day'}
         </MagneticButton>
       </div>
 

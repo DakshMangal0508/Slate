@@ -52,9 +52,7 @@ export function TemplatesView({
     <div className="space-y-6 overflow-y-auto pb-8">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="font-serif text-2xl font-semibold tracking-tight">
-            Templates &amp; Recurring
-          </h1>
+          <h1 className="text-2xl font-semibold tracking-tight">Templates &amp; Recurring</h1>
           <p className="mt-0.5 text-sm text-muted">
             Reuse your best days and automate repeatable routines without clutter.
           </p>
