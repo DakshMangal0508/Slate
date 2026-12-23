@@ -31,6 +31,10 @@ function clampMinute(m: number): number {
   return Math.min(59, Math.max(0, Math.floor(m)));
 }
 
+function pad2(n: number): string {
+  return String(n).padStart(2, '0');
+}
+
 export function DayStartClockPicker({
   value,
   minute = 0,
@@ -41,22 +45,33 @@ export function DayStartClockPicker({
 }: DayStartClockPickerProps) {
   const { hour12, period } = to12Hour(value);
   const safeMin = clampMinute(minute);
-  const [hourDraft, setHourDraft] = useState(() => String(hour12).padStart(2, '0'));
-  const [minDraft, setMinDraft] = useState(() => String(safeMin).padStart(2, '0'));
+
+  const [hourDraft, setHourDraft] = useState(() => pad2(hour12));
+  const [minDraft, setMinDraft] = useState(() => pad2(safeMin));
   const [activeField, setActiveField] = useState<'hour' | 'minute'>('hour');
+  const hourFocusedRef = useRef(false);
+  const minFocusedRef = useRef(false);
+  const hourInputRef = useRef<HTMLInputElement | null>(null);
   const minInputRef = useRef<HTMLInputElement | null>(null);
 
+  // Only sync external values into drafts when that input is NOT actively being edited
   useEffect(() => {
-    setHourDraft(String(hour12).padStart(2, '0'));
+    if (!hourFocusedRef.current) {
+      setHourDraft(pad2(hour12));
+    }
   }, [hour12]);
 
   useEffect(() => {
-    setMinDraft(String(safeMin).padStart(2, '0'));
+    if (!minFocusedRef.current) {
+      setMinDraft(pad2(safeMin));
+    }
   }, [safeMin]);
 
   const stepHour = (delta: number) => {
-    const next = ((Math.floor(value) + delta) % 24 + 24) % 24;
-    onChange(next);
+    const next24 = ((Math.floor(value) + delta) % 24 + 24) % 24;
+    const { hour12: next12 } = to12Hour(next24);
+    setHourDraft(pad2(next12));
+    onChange(next24);
   };
 
   const stepMinute = (delta: number) => {
@@ -65,16 +80,17 @@ export function DayStartClockPicker({
       return;
     }
     const raw = safeMin + delta;
+    let nextMin = raw;
     if (raw >= 60) {
       stepHour(Math.floor(raw / 60));
-      onChangeMinute(raw % 60);
+      nextMin = raw % 60;
     } else if (raw < 0) {
       const hourBorrow = Math.ceil(Math.abs(raw) / 60);
       stepHour(-hourBorrow);
-      onChangeMinute(((raw % 60) + 60) % 60);
-    } else {
-      onChangeMinute(raw);
+      nextMin = ((raw % 60) + 60) % 60;
     }
+    setMinDraft(pad2(nextMin));
+    onChangeMinute(nextMin);
   };
 
   const stepActive = (delta: number) => {
@@ -97,14 +113,8 @@ export function DayStartClockPicker({
     const parsed = Number(digits);
     if (parsed >= 1 && parsed <= 12) {
       onChange(to24Hour(parsed, period));
-      if (digits.length === 2 && onChangeMinute) {
-        minInputRef.current?.focus();
-      }
     } else if (parsed === 0 && digits.length === 2) {
       onChange(to24Hour(12, period));
-      if (onChangeMinute) {
-        minInputRef.current?.focus();
-      }
     }
   };
 
@@ -120,11 +130,13 @@ export function DayStartClockPicker({
   };
 
   const handleHourBlur = () => {
-    setHourDraft(String(hour12).padStart(2, '0'));
+    hourFocusedRef.current = false;
+    setHourDraft(pad2(hour12));
   };
 
   const handleMinuteBlur = () => {
-    setMinDraft(String(safeMin).padStart(2, '0'));
+    minFocusedRef.current = false;
+    setMinDraft(pad2(safeMin));
   };
 
   const handleHourKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -150,6 +162,9 @@ export function DayStartClockPicker({
     } else if (e.key === 'ArrowDown') {
       e.preventDefault();
       stepMinute(-amount);
+    } else if (e.key === 'ArrowLeft' && e.currentTarget.selectionStart === 0) {
+      e.preventDefault();
+      hourInputRef.current?.focus();
     }
   };
 
@@ -165,6 +180,7 @@ export function DayStartClockPicker({
         <div className="flex flex-col -space-y-0.5">
           <button
             type="button"
+            onMouseDown={(e) => e.preventDefault()}
             onClick={() => stepActive(1)}
             aria-label={activeField === 'minute' ? 'Increase minute' : 'Increase hour'}
             className="rounded px-0.5 text-muted transition hover:bg-surface-2 hover:text-text"
@@ -173,6 +189,7 @@ export function DayStartClockPicker({
           </button>
           <button
             type="button"
+            onMouseDown={(e) => e.preventDefault()}
             onClick={() => stepActive(-1)}
             aria-label={activeField === 'minute' ? 'Decrease minute' : 'Decrease hour'}
             className="rounded px-0.5 text-muted transition hover:bg-surface-2 hover:text-text"
@@ -183,12 +200,14 @@ export function DayStartClockPicker({
 
         <div className="flex items-baseline font-mono tabular-nums tracking-wider">
           <input
+            ref={hourInputRef}
             type="text"
             inputMode="numeric"
             value={hourDraft}
             onChange={handleHourChange}
             onBlur={handleHourBlur}
             onFocus={(e) => {
+              hourFocusedRef.current = true;
               setActiveField('hour');
               e.currentTarget.select();
             }}
@@ -208,6 +227,7 @@ export function DayStartClockPicker({
               onChange={handleMinuteChange}
               onBlur={handleMinuteBlur}
               onFocus={(e) => {
+                minFocusedRef.current = true;
                 setActiveField('minute');
                 e.currentTarget.select();
               }}
