@@ -10,9 +10,10 @@ import {
   X,
 } from 'lucide-react';
 import { useState } from 'react';
-import { ALL_HOURS, formatHourLabel } from '../lib/date';
+import { formatHourLabel } from '../lib/date';
 import { THEMES, type ThemeDefinition, type ThemeId } from '../lib/themes';
 import type { Profile, ShaderVariant, WaterUnit } from '../types/planner';
+import { DayStartClockPicker } from './DayStartClockPicker';
 import { PillGlideGroup, ProgressMorphButton } from './MicroInteractions';
 import { SHADER_OPTIONS, ShaderBackdrop } from './ShaderBackdrop';
 import { SlateLogo } from './SlateLogo';
@@ -244,19 +245,13 @@ export function OnboardingFlow({
                   <label className="mb-1.5 block text-xs font-medium text-muted">
                     When does your new day begin?
                   </label>
-                  <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
-                    <select
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <DayStartClockPicker
                       value={dayStartHour}
-                      onChange={(e) => setDayStartHour(Number(e.target.value))}
-                      className="input-field text-xs sm:w-44"
-                      aria-label="Day start hour"
-                    >
-                      {ALL_HOURS.map((h) => (
-                        <option key={h} value={h}>
-                          {formatHourLabel(h)}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={setDayStartHour}
+                      ariaLabel="Day start time"
+                      compact
+                    />
                     <div className="flex flex-wrap gap-1.5">
                       {[0, 4, 6, 8].map((h) => (
                         <button

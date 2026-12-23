@@ -23,7 +23,6 @@ import {
   Volume2,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { ALL_HOURS, formatHourLabel } from '../lib/date';
 import { exportAsJson, exportAsMarkdown } from '../lib/storage';
 import { getSupabaseClient, isSupabaseConfigured } from '../lib/supabase';
 import { FONT_PAIRINGS } from '../lib/fonts';
@@ -36,6 +35,7 @@ import {
   type PlatformInfo,
 } from '../platform/bridge';
 import type { PlannerState, Profile, ShaderVariant, WaterUnit } from '../types/planner';
+import { DayStartClockPicker } from './DayStartClockPicker';
 import {
   HoldToConfirmButton,
   PillGlideGroup,
@@ -927,17 +927,11 @@ export function SettingsView({
               <label className="mb-1 block text-xs font-medium text-muted">
                 Day resets at
               </label>
-              <select
+              <DayStartClockPicker
                 value={profile.dayStartHour}
-                onChange={(e) => onUpdateProfile({ dayStartHour: Number(e.target.value) })}
-                className="input-field text-xs"
-              >
-                {ALL_HOURS.map((h) => (
-                  <option key={h} value={h}>
-                    {formatHourLabel(h)}
-                  </option>
-                ))}
-              </select>
+                onChange={(hour) => onUpdateProfile({ dayStartHour: hour })}
+                ariaLabel="Day reset time"
+              />
             </div>
             <div>
               <label className="mb-1 block text-xs font-medium text-muted">Water goal (ml)</label>
