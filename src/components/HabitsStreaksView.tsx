@@ -1,5 +1,5 @@
-import { Check, Flame, Plus, ShieldCheck, Trash2, Trophy, Zap } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { Check, Flame, Pencil, Plus, ShieldCheck, Trash2, Trophy, X, Zap } from 'lucide-react';
+import { useMemo, useRef, useState } from 'react';
 import { formatShortDate } from '../lib/date';
 import { buildHeatmap, computeHabitStreak } from '../lib/streaks';
 import type { ThemeDefinition } from '../lib/themes';
@@ -17,10 +17,22 @@ interface HabitsStreaksViewProps {
   onAddHabit: (input: {
     title: string;
     scheduleType: HabitScheduleType;
+    weeklyTarget?: number;
     goalType: 'boolean' | 'numeric';
     goalValue: number;
     unit?: string;
   }) => void;
+  onUpdateHabit: (
+    id: string,
+    patch: {
+      title: string;
+      scheduleType: HabitScheduleType;
+      weeklyTarget?: number;
+      goalType: 'boolean' | 'numeric';
+      goalValue: number;
+      unit?: string;
+    }
+  ) => void;
   onArchiveHabit: (id: string) => void;
 }
 
@@ -39,28 +51,71 @@ export function HabitsStreaksView({
   streaks,
   onToggleHabitToday,
   onAddHabit,
+  onUpdateHabit,
   onArchiveHabit,
 }: HabitsStreaksViewProps) {
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [title, setTitle] = useState('');
   const [scheduleType, setScheduleType] = useState<HabitScheduleType>('daily');
+  const [weeklyTarget, setWeeklyTarget] = useState('4');
   const [goalType, setGoalType] = useState<'boolean' | 'numeric'>('boolean');
   const [goalValue, setGoalValue] = useState('20');
   const [unit, setUnit] = useState('min');
+  const titleInputRef = useRef<HTMLInputElement | null>(null);
 
   const heatmap = useMemo(() => buildHeatmap(state, logicalToday, 12), [state, logicalToday]);
   const activeHabits = state.habits.filter((h) => !h.archivedAt);
 
+  const resetForm = () => {
+    setEditingId(null);
+    setTitle('');
+    setScheduleType('daily');
+    setWeeklyTarget('4');
+    setGoalType('boolean');
+    setGoalValue('20');
+    setUnit('min');
+  };
+
+  const startEdit = (habit: Habit) => {
+    setEditingId(habit.id);
+    setTitle(habit.title);
+    setScheduleType(habit.scheduleType);
+    setWeeklyTarget(String(habit.weeklyTarget ?? 4));
+    setGoalType(habit.goalType);
+    setGoalValue(String(habit.goalValue || 1));
+    setUnit(habit.unit ?? 'min');
+    window.requestAnimationFrame(() => {
+      titleInputRef.current?.focus();
+    });
+  };
+
+  const formatSchedule = (habit: Habit) => {
+    if (habit.scheduleType === 'daily') return 'Every day';
+    if (habit.scheduleType === 'weekdays') return 'Weekdays';
+    return `${habit.weeklyTarget ?? 4}x / week`;
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim()) return;
-    onAddHabit({
+    const payload = {
       title: title.trim(),
       scheduleType,
+      weeklyTarget:
+        scheduleType === 'weekly_target'
+          ? Math.min(7, Math.max(1, Number(weeklyTarget) || 4))
+          : undefined,
       goalType,
       goalValue: goalType === 'numeric' ? Math.max(1, Number(goalValue) || 1) : 1,
       unit: goalType === 'numeric' ? unit.trim() || 'units' : undefined,
-    });
-    setTitle('');
+    };
+    if (editingId) {
+      onUpdateHabit(editingId, payload);
+      resetForm();
+    } else {
+      onAddHabit(payload);
+      setTitle('');
+    }
   };
 
   return (
@@ -163,10 +218,15 @@ export function HabitsStreaksView({
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
             {activeHabits.map((habit) => {
               const streak = computeHabitStreak(state, habit, logicalToday);
+              const isEditing = editingId === habit.id;
               return (
                 <div
                   key={habit.id}
-                  className="flex items-center justify-between gap-2 rounded-2xl border border-border/75 bg-bg/65 px-3.5 py-3"
+                  className={`flex items-center justify-between gap-2 rounded-2xl border px-3.5 py-3 transition ${
+                    isEditing
+                      ? 'border-accent/65 bg-accent-soft/25'
+                      : 'border-border/75 bg-bg/65'
+                  }`}
                 >
                   <button
                     type="button"
@@ -187,20 +247,38 @@ export function HabitsStreaksView({
                         {habit.title}
                       </div>
                       <div className="text-[10px] text-muted">
-                        {habit.scheduleType === 'daily' ? 'Every day' : 'Weekdays'}
+                        {formatSchedule(habit)}
                         {habit.goalType === 'numeric'
-                          ? ` · ${habit.goalValue} ${habit.unit}`
+                          ? ` — ${habit.goalValue} ${habit.unit}`
                           : ''}
                       </div>
                     </div>
                   </button>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-1.5">
                     <span className="tabular inline-flex items-center gap-0.5 rounded-full bg-accent-soft px-2 py-0.5 text-[10px] font-bold text-accent">
                       <Zap className="h-2.5 w-2.5 fill-current" /> {streak.current}d
                     </span>
                     <button
                       type="button"
-                      onClick={() => onArchiveHabit(habit.id)}
+                      onClick={() => startEdit(habit)}
+                      aria-label={`Edit ${habit.title}`}
+                      title="Edit habit"
+                      className={`rounded-lg p-1 transition ${
+                        isEditing
+                          ? 'bg-accent/15 text-accent'
+                          : 'text-muted hover:bg-surface-2 hover:text-text'
+                      }`}
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (editingId === habit.id) resetForm();
+                        onArchiveHabit(habit.id);
+                      }}
+                      aria-label={`Archive ${habit.title}`}
+                      title="Archive habit"
                       className="rounded-lg p-1 text-muted hover:bg-surface-2 hover:text-danger"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
@@ -213,9 +291,21 @@ export function HabitsStreaksView({
         </SpotlightCard>
 
         <SpotlightCard className="p-5 lg:col-span-4">
-          <h2 className="mb-3 text-sm font-semibold">Add Habit</h2>
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="text-sm font-semibold">{editingId ? 'Edit Habit' : 'Add Habit'}</h2>
+            {editingId && (
+              <button
+                type="button"
+                onClick={resetForm}
+                className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium text-muted transition hover:bg-surface-2 hover:text-text"
+              >
+                <X className="h-3 w-3" /> Cancel
+              </button>
+            )}
+          </div>
           <form onSubmit={handleSubmit} className="flex flex-col gap-3">
             <input
+              ref={titleInputRef}
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="e.g., Stretch after waking"
@@ -230,6 +320,19 @@ export function HabitsStreaksView({
               <option value="weekdays">Weekdays (Mon–Fri)</option>
               <option value="weekly_target">Weekly target</option>
             </select>
+            {scheduleType === 'weekly_target' && (
+              <label className="flex items-center justify-between gap-2 text-xs text-muted">
+                <span>Days per week</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={7}
+                  value={weeklyTarget}
+                  onChange={(e) => setWeeklyTarget(e.target.value)}
+                  className="input-field w-20 text-xs"
+                />
+              </label>
+            )}
             <select
               value={goalType}
               onChange={(e) => setGoalType(e.target.value as 'boolean' | 'numeric')}
@@ -256,7 +359,15 @@ export function HabitsStreaksView({
               </div>
             )}
             <button type="submit" className="btn-primary text-xs">
-              <Plus className="h-4 w-4" /> Create Habit
+              {editingId ? (
+                <>
+                  <Check className="h-4 w-4" /> Save Changes
+                </>
+              ) : (
+                <>
+                  <Plus className="h-4 w-4" /> Create Habit
+                </>
+              )}
             </button>
           </form>
         </SpotlightCard>

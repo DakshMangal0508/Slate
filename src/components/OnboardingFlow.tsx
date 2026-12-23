@@ -7,6 +7,7 @@ import {
   Star,
 } from 'lucide-react';
 import { useState } from 'react';
+import { ALL_HOURS, formatHourLabel } from '../lib/date';
 import { THEMES, type ThemeDefinition, type ThemeId } from '../lib/themes';
 import type { Profile, ShaderVariant, WaterUnit } from '../types/planner';
 import { PillGlideGroup, ProgressMorphButton } from './MicroInteractions';
@@ -195,21 +196,38 @@ export function OnboardingFlow({
 
                 <div>
                   <label className="mb-1.5 block text-xs font-medium text-muted">
-                    When does your new day begin? (night-owl friendly)
+                    When does your new day begin?
                   </label>
-                  <PillGlideGroup
-                    id="onboard-reset-hour"
-                    value={dayStartHour}
-                    onChange={setDayStartHour}
-                    className="w-full"
-                    options={[
-                      { value: 0, label: '12 AM' },
-                      { value: 3, label: '3 AM' },
-                      { value: 4, label: '4 AM' },
-                      { value: 5, label: '5 AM' },
-                      { value: 6, label: '6 AM' },
-                    ]}
-                  />
+                  <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+                    <select
+                      value={dayStartHour}
+                      onChange={(e) => setDayStartHour(Number(e.target.value))}
+                      className="input-field text-xs sm:w-44"
+                      aria-label="Day start hour"
+                    >
+                      {ALL_HOURS.map((h) => (
+                        <option key={h} value={h}>
+                          {formatHourLabel(h)}
+                        </option>
+                      ))}
+                    </select>
+                    <div className="flex flex-wrap gap-1.5">
+                      {[0, 4, 6, 8].map((h) => (
+                        <button
+                          key={h}
+                          type="button"
+                          onClick={() => setDayStartHour(h)}
+                          className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition ${
+                            dayStartHour === h
+                              ? 'border-accent bg-accent text-accent-fg'
+                              : 'border-border/80 bg-surface/65 text-muted hover:text-text'
+                          }`}
+                        >
+                          {formatHourLabel(h).replace(':00 ', ' ')}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                 </div>
               </motion.div>
             )}

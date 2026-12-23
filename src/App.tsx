@@ -1020,6 +1020,7 @@ export function App() {
   const addHabit = (input: {
     title: string;
     scheduleType: HabitScheduleType;
+    weeklyTarget?: number;
     goalType: 'boolean' | 'numeric';
     goalValue: number;
     unit?: string;
@@ -1036,6 +1037,7 @@ export function App() {
           icon: 'circle',
           color: 'accent',
           scheduleType: input.scheduleType,
+          weeklyTarget: input.weeklyTarget,
           goalType: input.goalType,
           goalValue: input.goalValue,
           unit: input.unit,
@@ -1046,6 +1048,39 @@ export function App() {
       ],
     }));
     showToast(`Added habit "${input.title}"`);
+  };
+
+  const updateHabit = (
+    id: string,
+    patch: {
+      title: string;
+      scheduleType: HabitScheduleType;
+      weeklyTarget?: number;
+      goalType: 'boolean' | 'numeric';
+      goalValue: number;
+      unit?: string;
+    }
+  ) => {
+    const now = new Date().toISOString();
+    snd('tick');
+    setState((prev) => ({
+      ...prev,
+      habits: prev.habits.map((h) =>
+        h.id === id
+          ? {
+              ...h,
+              title: patch.title,
+              scheduleType: patch.scheduleType,
+              weeklyTarget: patch.weeklyTarget,
+              goalType: patch.goalType,
+              goalValue: patch.goalValue,
+              unit: patch.unit,
+              updatedAt: now,
+            }
+          : h
+      ),
+    }));
+    showToast(`Updated habit "${patch.title}"`);
   };
 
   const archiveHabit = (id: string) => {
@@ -2246,6 +2281,7 @@ export function App() {
                 onPushBlockToCalendar={handlePushBlockToCalendar}
                 onToggleHabit={toggleHabit}
                 onIncrementHabit={incrementHabit}
+                onManageHabits={() => setActiveView('habits')}
                 onAdjustBookPages={adjustBookPages}
                 onOpenShelf={() => setActiveView('shelf')}
                 onAddWater={(ml) => addWater(ml)}
@@ -2303,6 +2339,7 @@ export function App() {
                 streaks={streaks}
                 onToggleHabitToday={toggleHabit}
                 onAddHabit={addHabit}
+                onUpdateHabit={updateHabit}
                 onArchiveHabit={archiveHabit}
               />
             )}

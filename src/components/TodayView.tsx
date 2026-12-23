@@ -11,6 +11,7 @@ import {
   Flame,
   GripVertical,
   Hash,
+  Pencil,
   Plus,
   RefreshCw,
   RotateCcw,
@@ -78,6 +79,7 @@ interface TodayViewProps {
   onPushBlockToCalendar?: (block: TimeBlock) => void;
   onToggleHabit: (habit: Habit, date: string) => void;
   onIncrementHabit: (habit: Habit, date: string, delta: number) => void;
+  onManageHabits?: () => void;
   onAdjustBookPages: (bookId: string, delta: number) => void;
   onOpenShelf: () => void;
   onAddWater: (amountMl: number) => void;
@@ -122,6 +124,7 @@ export function TodayView({
   onPushBlockToCalendar,
   onToggleHabit,
   onIncrementHabit,
+  onManageHabits,
   onAdjustBookPages,
   onOpenShelf,
   onAddWater,
@@ -731,20 +734,31 @@ export function TodayView({
               {pillars.habitsCompleted} of {pillars.habitsTotal} done
             </span>
           </div>
-          <div className="flex items-center gap-1.5">
-            {scheduledHabits.map((h) => {
-              const done = Boolean(habitLogFor(h.id)?.completed);
-              return (
-                <motion.span
-                  key={h.id}
-                  initial={false}
-                  animate={{ scale: done ? 1.15 : 0.9 }}
-                  className={`h-2.5 w-2.5 rounded-full transition-colors ${
-                    done ? 'bg-accent shadow-sm' : 'bg-surface-2'
-                  }`}
-                />
-              );
-            })}
+          <div className="flex items-center gap-2.5">
+            <div className="flex items-center gap-1.5">
+              {scheduledHabits.map((h) => {
+                const done = Boolean(habitLogFor(h.id)?.completed);
+                return (
+                  <motion.span
+                    key={h.id}
+                    initial={false}
+                    animate={{ scale: done ? 1.15 : 0.9 }}
+                    className={`h-2.5 w-2.5 rounded-full transition-colors ${
+                      done ? 'bg-accent shadow-sm' : 'bg-surface-2'
+                    }`}
+                  />
+                );
+              })}
+            </div>
+            {onManageHabits && (
+              <button
+                type="button"
+                onClick={onManageHabits}
+                className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium text-muted transition hover:bg-surface-2 hover:text-text"
+              >
+                <Pencil className="h-3 w-3" /> Edit
+              </button>
+            )}
           </div>
         </div>
         <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">

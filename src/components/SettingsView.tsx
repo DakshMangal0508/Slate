@@ -23,6 +23,7 @@ import {
   Volume2,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { ALL_HOURS, formatHourLabel } from '../lib/date';
 import { exportAsJson, exportAsMarkdown } from '../lib/storage';
 import { getSupabaseClient, isSupabaseConfigured } from '../lib/supabase';
 import { FONT_PAIRINGS } from '../lib/fonts';
@@ -931,9 +932,9 @@ export function SettingsView({
                 onChange={(e) => onUpdateProfile({ dayStartHour: Number(e.target.value) })}
                 className="input-field text-xs"
               >
-                {[0, 2, 3, 4, 5, 6].map((h) => (
+                {ALL_HOURS.map((h) => (
                   <option key={h} value={h}>
-                    {h === 0 ? '12:00 AM' : `${h}:00 AM`}
+                    {formatHourLabel(h)}
                   </option>
                 ))}
               </select>

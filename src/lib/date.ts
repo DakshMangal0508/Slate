@@ -65,6 +65,15 @@ export function formatHumanDate(dateStr: string, todayStr: string): string {
   });
 }
 
+export const ALL_HOURS = Array.from({ length: 24 }, (_, h) => h);
+
+export function formatHourLabel(hour: number): string {
+  const h24 = ((Math.floor(hour) % 24) + 24) % 24;
+  const suffix = h24 >= 12 ? 'PM' : 'AM';
+  const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+  return `${h12}:00 ${suffix}`;
+}
+
 export function formatMinutes(totalMin: number): string {
   const clamped = Math.round(Math.max(0, Math.min(24 * 60, totalMin)));
   const h24 = Math.floor(clamped / 60);
