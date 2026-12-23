@@ -2228,6 +2228,11 @@ export function App() {
       />
       <div className="canvas-grid pointer-events-none fixed inset-0 z-0 opacity-75" />
       <div className="surface-grain pointer-events-none fixed inset-0 z-0" />
+      <div
+        data-slate-bg-transition=""
+        className="pointer-events-none fixed inset-0 z-[1] overflow-hidden"
+        aria-hidden="true"
+      />
 
       {/* Plane 3: Floating OS navigation dock */}
       <TopNavBar

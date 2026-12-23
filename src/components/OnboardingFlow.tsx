@@ -160,6 +160,11 @@ export function OnboardingFlow({
         }}
       />
       <div className="canvas-grid pointer-events-none fixed inset-0 z-0 opacity-55" />
+      <div
+        data-slate-bg-transition=""
+        className="pointer-events-none fixed inset-0 z-[1] overflow-hidden"
+        aria-hidden="true"
+      />
 
       <motion.div
         initial={{ opacity: 0, y: 20, scale: 0.96 }}
