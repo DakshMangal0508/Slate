@@ -205,7 +205,23 @@
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
+    user-select: none;
+    -webkit-user-select: none;
     transition: background-color 280ms ease, color 220ms ease;
+  }
+
+  input,
+  textarea,
+  [contenteditable='true'],
+  [contenteditable=''],
+  .select-text {
+    user-select: text;
+    -webkit-user-select: text;
+  }
+
+  ::selection {
+    background-color: rgb(var(--color-accent) / 0.28);
+    color: rgb(var(--color-text));
   }
 
   h1,

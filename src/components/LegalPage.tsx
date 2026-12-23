@@ -121,7 +121,7 @@ export function LegalPage({
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
-          className="bento-card flex-1 space-y-8 p-6 sm:p-10"
+          className="bento-card select-text flex-1 space-y-8 p-6 sm:p-10"
         >
           <div className="space-y-3 border-b border-border/60 pb-6">
             <div className="inline-flex items-center gap-2 text-xs font-medium text-accent">
