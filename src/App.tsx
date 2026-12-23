@@ -1,5 +1,6 @@
 import { AnimatePresence, motion } from 'motion/react';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { AuthScreen } from './components/AuthScreen';
 import { CloseDayModal } from './components/CloseDayModal';
 import { FocusTimerOverlay } from './components/FocusTimerOverlay';
@@ -72,7 +73,7 @@ function parseLegalPath(pathname: string): 'privacy' | 'terms' | 'contact' | nul
   if (clean === '/contact' || clean === '/about' || clean === '/author') return 'contact';
   return null;
 }
-import { applyTheme, getThemeDef } from './lib/themes';
+import { applyTheme, getThemeDef, runWithThemeTransition } from './lib/themes';
 import { applyFontPairing } from './lib/fonts';
 import {
   getPlatformInfo,
@@ -634,15 +635,25 @@ export function App() {
   // Handlers
   const updateProfile = (patch: Partial<Profile>) => {
     const updatedAt = new Date().toISOString();
+    const isThemeChange = Boolean(patch.theme && patch.theme !== stateRef.current.profile.theme);
     if (patch.theme) snd('switch');
     if (state.authUser?.mode === 'supabase') {
       pushRemoteProfile(state.authUser.id, patch).catch(() => {});
     }
-    setState((prev) => ({
-      ...prev,
-      profile: { ...prev.profile, ...patch, updatedAt },
-      outbox: enqueue(prev, 'profiles', prev.profile.id, 'upsert', { ...patch, updatedAt }),
-    }));
+    const applyUpdate = () => {
+      setState((prev) => ({
+        ...prev,
+        profile: { ...prev.profile, ...patch, updatedAt },
+        outbox: enqueue(prev, 'profiles', prev.profile.id, 'upsert', { ...patch, updatedAt }),
+      }));
+    };
+    if (isThemeChange && patch.theme) {
+      runWithThemeTransition(patch.theme, () => {
+        flushSync(applyUpdate);
+      });
+    } else {
+      applyUpdate();
+    }
   };
 
   const addTask = (

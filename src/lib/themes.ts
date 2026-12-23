@@ -110,3 +110,104 @@ export function applyTheme(themeId: ThemeId) {
   document.documentElement.dataset.theme = theme.id;
   document.documentElement.style.colorScheme = theme.mode;
 }
+
+let lastPointer: { x: number; y: number; at: number } | null = null;
+let pointerTrackingBound = false;
+let activeTransitionSeq = 0;
+
+function ensurePointerTracking() {
+  if (pointerTrackingBound || typeof window === 'undefined') return;
+  pointerTrackingBound = true;
+  window.addEventListener(
+    'pointerdown',
+    (e) => {
+      lastPointer = { x: e.clientX, y: e.clientY, at: Date.now() };
+    },
+    { capture: true, passive: true }
+  );
+}
+
+ensurePointerTracking();
+
+interface ViewTransitionLike {
+  ready: Promise<void>;
+  finished: Promise<void>;
+}
+
+/**
+ * Transitions the active theme using a radial circular View Transition ripple
+ * originating from the user's most recent click/tap point.
+ * Falls back cleanly when View Transitions are unsupported or reduced motion is enabled.
+ */
+export function runWithThemeTransition(themeId: ThemeId, applyStateUpdate: () => void) {
+  if (typeof document === 'undefined' || typeof window === 'undefined') {
+    applyStateUpdate();
+    return;
+  }
+
+  const prefersReduced =
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const doc = document as Document & {
+    startViewTransition?: (cb: () => void) => ViewTransitionLike;
+  };
+
+  if (prefersReduced || typeof doc.startViewTransition !== 'function') {
+    applyTheme(themeId);
+    applyStateUpdate();
+    return;
+  }
+
+  const now = Date.now();
+  const usePointer = lastPointer && now - lastPointer.at < 1500;
+  const x = usePointer ? lastPointer!.x : window.innerWidth / 2;
+  const y = usePointer ? lastPointer!.y : window.innerHeight / 2;
+  const endRadius = Math.hypot(
+    Math.max(x, window.innerWidth - x),
+    Math.max(y, window.innerHeight - y)
+  );
+
+  const seq = ++activeTransitionSeq;
+  const root = document.documentElement;
+  root.classList.add('theme-transitioning');
+
+  try {
+    const transition = doc.startViewTransition(() => {
+      applyTheme(themeId);
+      applyStateUpdate();
+    });
+
+    transition.ready
+      .then(() => {
+        if (seq !== activeTransitionSeq) return;
+        root.animate(
+          {
+            clipPath: [
+              `circle(0px at ${x}px ${y}px)`,
+              `circle(${endRadius}px at ${x}px ${y}px)`,
+            ],
+          },
+          {
+            duration: 580,
+            easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+            pseudoElement: '::view-transition-new(root)',
+          }
+        );
+      })
+      .catch(() => {});
+
+    transition.finished
+      .finally(() => {
+        if (seq === activeTransitionSeq) {
+          root.classList.remove('theme-transitioning');
+        }
+      })
+      .catch(() => {});
+  } catch {
+    if (seq === activeTransitionSeq) {
+      root.classList.remove('theme-transitioning');
+    }
+    applyTheme(themeId);
+    applyStateUpdate();
+  }
+}
