@@ -4,7 +4,10 @@ import {
   ArrowRight,
   Check,
   Droplets,
+  Pencil,
+  Plus,
   Star,
+  X,
 } from 'lucide-react';
 import { useState } from 'react';
 import { ALL_HOURS, formatHourLabel } from '../lib/date';
@@ -34,18 +37,22 @@ interface OnboardingFlowProps {
   onComplete: (payload: OnboardingCompletionPayload) => void;
 }
 
-const STARTER_HABITS: Array<{
+interface OnboardingHabitItem {
+  id: string;
   title: string;
   goalType: 'boolean' | 'numeric';
   goalValue: number;
   unit?: string;
-}> = [
-  { title: 'Move 30 min', goalType: 'boolean', goalValue: 1 },
-  { title: 'Read 20 pages', goalType: 'numeric', goalValue: 20, unit: 'pages' },
-  { title: 'Morning stillness', goalType: 'numeric', goalValue: 10, unit: 'min' },
-  { title: '90m deep work', goalType: 'boolean', goalValue: 1 },
-  { title: 'No phone after 10 PM', goalType: 'boolean', goalValue: 1 },
-  { title: 'Evening journal line', goalType: 'boolean', goalValue: 1 },
+  selected: boolean;
+}
+
+const STARTER_HABITS: OnboardingHabitItem[] = [
+  { id: 'move', title: 'Move 30 min', goalType: 'boolean', goalValue: 1, selected: true },
+  { id: 'read', title: 'Read 20 pages', goalType: 'numeric', goalValue: 20, unit: 'pages', selected: true },
+  { id: 'stillness', title: 'Morning stillness', goalType: 'numeric', goalValue: 10, unit: 'min', selected: true },
+  { id: 'deep-work', title: '90m deep work', goalType: 'boolean', goalValue: 1, selected: false },
+  { id: 'no-phone', title: 'No phone after 10 PM', goalType: 'boolean', goalValue: 1, selected: false },
+  { id: 'journal', title: 'Evening journal line', goalType: 'boolean', goalValue: 1, selected: false },
 ];
 
 export function OnboardingFlow({
@@ -60,19 +67,56 @@ export function OnboardingFlow({
   const [dayStartHour, setDayStartHour] = useState(profile.dayStartHour ?? 4);
   const [waterUnit, setWaterUnit] = useState<WaterUnit>(profile.waterUnit ?? 'ml');
   const [waterGoalMl, setWaterGoalMl] = useState(profile.waterGoalMl ?? 2500);
-  const [selectedHabits, setSelectedHabits] = useState<string[]>([
-    'Move 30 min',
-    'Read 20 pages',
-    'Morning stillness',
-  ]);
+  const [habitsList, setHabitsList] = useState<OnboardingHabitItem[]>(() =>
+    STARTER_HABITS.map((h) => ({ ...h }))
+  );
+  const [customHabitTitle, setCustomHabitTitle] = useState('');
+  const [editingHabitId, setEditingHabitId] = useState<string | null>(null);
+  const [editingHabitTitle, setEditingHabitTitle] = useState('');
   const [p1, setP1] = useState('');
   const [p2, setP2] = useState('');
   const [p3, setP3] = useState('');
 
-  const toggleHabit = (title: string) => {
-    setSelectedHabits((prev) =>
-      prev.includes(title) ? prev.filter((t) => t !== title) : [...prev, title]
+  const selectedCount = habitsList.filter((h) => h.selected).length;
+
+  const toggleHabit = (id: string) => {
+    setHabitsList((prev) =>
+      prev.map((h) => (h.id === id ? { ...h, selected: !h.selected } : h))
     );
+  };
+
+  const addCustomHabit = () => {
+    const trimmed = customHabitTitle.trim();
+    if (!trimmed) return;
+    setHabitsList((prev) => [
+      ...prev,
+      {
+        id: `custom-${Date.now()}-${prev.length}`,
+        title: trimmed,
+        goalType: 'boolean',
+        goalValue: 1,
+        selected: true,
+      },
+    ]);
+    setCustomHabitTitle('');
+  };
+
+  const startEditingHabit = (h: OnboardingHabitItem) => {
+    setEditingHabitId(h.id);
+    setEditingHabitTitle(h.title);
+  };
+
+  const saveEditingHabit = () => {
+    const trimmed = editingHabitTitle.trim();
+    if (!editingHabitId || !trimmed) {
+      setEditingHabitId(null);
+      return;
+    }
+    setHabitsList((prev) =>
+      prev.map((h) => (h.id === editingHabitId ? { ...h, title: trimmed } : h))
+    );
+    setEditingHabitId(null);
+    setEditingHabitTitle('');
   };
 
   const finish = () => {
@@ -85,7 +129,9 @@ export function OnboardingFlow({
       theme: profile.theme,
       shaderStyle: profile.shaderStyle,
       glassOpacity: profile.glassOpacity,
-      starterHabits: STARTER_HABITS.filter((h) => selectedHabits.includes(h.title)),
+      starterHabits: habitsList
+        .filter((h) => h.selected)
+        .map(({ title, goalType, goalValue, unit }) => ({ title, goalType, goalValue, unit })),
       topThree: [p1, p2, p3].map((s) => s.trim()).filter(Boolean),
     });
   };
@@ -379,36 +425,112 @@ export function OnboardingFlow({
                 </div>
 
                 <div>
-                  <div className="mb-2 text-xs font-medium text-muted">
-                    Pick starter habits ({selectedHabits.length} selected)
+                  <div className="mb-2 flex items-center justify-between gap-2">
+                    <span className="text-xs font-medium text-muted">
+                      Pick or customize habits ({selectedCount} selected)
+                    </span>
                   </div>
                   <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                    {STARTER_HABITS.map((h) => {
-                      const active = selectedHabits.includes(h.title);
+                    {habitsList.map((h) => {
+                      const isEditing = editingHabitId === h.id;
+                      if (isEditing) {
+                        return (
+                          <div
+                            key={h.id}
+                            className="flex items-center gap-1.5 rounded-xl border border-accent/60 bg-bg/65 px-2.5 py-1.5"
+                          >
+                            <input
+                              autoFocus
+                              value={editingHabitTitle}
+                              onChange={(e) => setEditingHabitTitle(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  e.preventDefault();
+                                  saveEditingHabit();
+                                } else if (e.key === 'Escape') {
+                                  setEditingHabitId(null);
+                                }
+                              }}
+                              className="min-w-0 flex-1 bg-transparent text-xs text-text focus:outline-none"
+                            />
+                            <button
+                              type="button"
+                              onClick={saveEditingHabit}
+                              aria-label="Save habit"
+                              className="rounded-lg p-1 text-accent hover:bg-accent/15"
+                            >
+                              <Check className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setEditingHabitId(null)}
+                              aria-label="Cancel editing"
+                              className="rounded-lg p-1 text-muted hover:bg-surface-2 hover:text-text"
+                            >
+                              <X className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        );
+                      }
                       return (
-                        <button
-                          key={h.title}
-                          type="button"
-                          onClick={() => toggleHabit(h.title)}
-                          className={`flex items-center justify-between rounded-xl border px-3.5 py-2.5 text-left text-xs font-medium transition ${
-                            active
+                        <div
+                          key={h.id}
+                          className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs font-medium transition ${
+                            h.selected
                               ? 'border-accent/60 bg-accent-soft/55 text-text'
                               : 'border-border/50 bg-bg/40 text-muted hover:text-text'
                           }`}
                         >
-                          <span>{h.title}</span>
-                          <span
-                            className={`flex h-5 w-5 items-center justify-center rounded-full border ${
-                              active
-                                ? 'border-accent bg-accent text-accent-fg'
-                                : 'border-muted/40'
-                            }`}
+                          <button
+                            type="button"
+                            onClick={() => toggleHabit(h.id)}
+                            className="flex min-w-0 flex-1 items-center gap-2 text-left"
                           >
-                            {active && <Check className="h-3 w-3 stroke-[3]" />}
-                          </span>
-                        </button>
+                            <span
+                              className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border ${
+                                h.selected
+                                  ? 'border-accent bg-accent text-accent-fg'
+                                  : 'border-muted/40'
+                              }`}
+                            >
+                              {h.selected && <Check className="h-3 w-3 stroke-[3]" />}
+                            </span>
+                            <span className="truncate">{h.title}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => startEditingHabit(h)}
+                            aria-label={`Edit ${h.title}`}
+                            title="Rename habit"
+                            className="shrink-0 rounded-lg p-1 text-muted transition hover:bg-surface-2 hover:text-text"
+                          >
+                            <Pencil className="h-3 w-3" />
+                          </button>
+                        </div>
                       );
                     })}
+                  </div>
+                  <div className="mt-2.5 flex items-center gap-2">
+                    <input
+                      value={customHabitTitle}
+                      onChange={(e) => setCustomHabitTitle(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          addCustomHabit();
+                        }
+                      }}
+                      placeholder="Add your own habit (e.g., Practice guitar)"
+                      className="input-field flex-1 text-xs"
+                    />
+                    <button
+                      type="button"
+                      onClick={addCustomHabit}
+                      disabled={!customHabitTitle.trim()}
+                      className="btn-ghost shrink-0 text-xs disabled:opacity-45"
+                    >
+                      <Plus className="h-3.5 w-3.5" /> Add
+                    </button>
                   </div>
                 </div>
               </motion.div>
