@@ -125,6 +125,7 @@ export function AuthScreen({
   const [waveD, setWaveD] = useState<string | string[]>(WAVE_SIGNIN);
   const [mobileWaveD, setMobileWaveD] = useState<string | string[]>(MOBILE_WAVE_SIGNIN);
   const [waveSweepKey, setWaveSweepKey] = useState(0);
+  const [terraceDirection, setTerraceDirection] = useState<'up' | 'down'>('up');
   const [contentVisible, setContentVisible] = useState(true);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -154,9 +155,11 @@ export function AuthScreen({
     if (next === 'signup') {
       setWaveD([WAVE_SIGNIN, WAVE_SURGE_RIGHT, WAVE_SIGNUP]);
       setMobileWaveD([MOBILE_WAVE_SIGNIN, MOBILE_WAVE_SURGE_TO_SIGNUP, MOBILE_WAVE_SIGNUP]);
+      setTerraceDirection('up');
     } else {
       setWaveD([WAVE_SIGNUP, WAVE_SURGE_LEFT, WAVE_SIGNIN]);
       setMobileWaveD([MOBILE_WAVE_SIGNUP, MOBILE_WAVE_SURGE_TO_SIGNIN, MOBILE_WAVE_SIGNIN]);
+      setTerraceDirection('down');
     }
     setWaveSweepKey((k) => k + 1);
 
@@ -313,6 +316,59 @@ export function AuthScreen({
           background: `radial-gradient(circle at 72% 30%, transparent 0%, ${pal.deep}55 70%, ${pal.deep}b3 100%)`,
         }}
       />
+
+      {/* Vertical Stepped Terraces background cascade (sibling to horizontal theme transition) */}
+      <div
+        key={`auth-terraces-${waveSweepKey}`}
+        className="pointer-events-none fixed inset-0 z-[1] overflow-hidden"
+        aria-hidden="true"
+      >
+        {[0, 1, 2, 3, 4].map((i) => {
+          const isInitial = waveSweepKey === 0;
+          const isUp = terraceDirection === 'up';
+          const bandColor = theme.shaderColors[i % 3] ?? theme.shaderColors[0];
+          const delay = isInitial
+            ? i * 0.08
+            : (isUp ? i : 4 - i) * 0.055;
+          const fromY = isUp ? '105%' : '-105%';
+          const exitY = isUp ? '-105%' : '105%';
+          return (
+            <motion.div
+              key={i}
+              initial={{
+                y: isInitial ? '0%' : fromY,
+                opacity: isInitial ? 0.55 : 0.9,
+              }}
+              animate={{
+                y: isInitial ? '-104%' : [fromY, '0%', exitY],
+                opacity: isInitial ? 0 : [0.25, 0.82, 0],
+              }}
+              transition={{
+                duration: isInitial ? 0.95 : 0.92,
+                delay,
+                times: isInitial ? undefined : [0, 0.44, 1],
+                ease: [0.22, 1, 0.36, 1],
+              }}
+              className="absolute top-[-2%] h-[104%]"
+              style={{
+                left: `calc(${i * 20}% - 1px)`,
+                width: 'calc(20% + 2px)',
+                background: `linear-gradient(180deg, ${bandColor}ee 0%, ${pal.deep}d8 62%, ${bandColor}c8 100%)`,
+                boxShadow: 'inset 1px 0 0 rgba(255,255,255,0.06)',
+              }}
+            >
+              <span
+                className="absolute left-0 right-0 h-[2px]"
+                style={{
+                  [isUp ? 'top' : 'bottom']: 0,
+                  background: `linear-gradient(90deg, transparent 0%, ${pal.btn} 50%, transparent 100%)`,
+                  boxShadow: `0 0 18px ${pal.btn}99`,
+                }}
+              />
+            </motion.div>
+          );
+        })}
+      </div>
 
       {/* Full-viewport Liquid Wave Split Container */}
       <div className="relative z-10 h-full w-full overflow-hidden">
