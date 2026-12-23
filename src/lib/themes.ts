@@ -111,33 +111,32 @@ export function applyTheme(themeId: ThemeId) {
   document.documentElement.style.colorScheme = theme.mode;
 }
 
-let lastPointer: { x: number; y: number; at: number } | null = null;
-let pointerTrackingBound = false;
 let activeTransitionSeq = 0;
+let activeOverlayEl: HTMLDivElement | null = null;
+let switchTimer: number | null = null;
+let cleanupTimer: number | null = null;
 
-function ensurePointerTracking() {
-  if (pointerTrackingBound || typeof window === 'undefined') return;
-  pointerTrackingBound = true;
-  window.addEventListener(
-    'pointerdown',
-    (e) => {
-      lastPointer = { x: e.clientX, y: e.clientY, at: Date.now() };
-    },
-    { capture: true, passive: true }
-  );
-}
-
-ensurePointerTracking();
-
-interface ViewTransitionLike {
-  ready: Promise<void>;
-  finished: Promise<void>;
+function clearActiveTransition() {
+  if (switchTimer !== null) {
+    window.clearTimeout(switchTimer);
+    switchTimer = null;
+  }
+  if (cleanupTimer !== null) {
+    window.clearTimeout(cleanupTimer);
+    cleanupTimer = null;
+  }
+  if (activeOverlayEl) {
+    activeOverlayEl.remove();
+    activeOverlayEl = null;
+  }
+  document.documentElement.classList.remove('theme-transitioning');
 }
 
 /**
- * Transitions the active theme using a radial circular View Transition ripple
- * originating from the user's most recent click/tap point.
- * Falls back cleanly when View Transitions are unsupported or reduced motion is enabled.
+ * Architectural Stepped Terraces theme transition:
+ * Five staggered horizontal glass-slate plates tinted in the target theme
+ * sweep across the screen, swap the theme cleanly underneath while masked,
+ * then glide away to reveal the new palette.
  */
 export function runWithThemeTransition(themeId: ThemeId, applyStateUpdate: () => void) {
   if (typeof document === 'undefined' || typeof window === 'undefined') {
@@ -148,66 +147,156 @@ export function runWithThemeTransition(themeId: ThemeId, applyStateUpdate: () =>
   const prefersReduced =
     typeof window.matchMedia === 'function' &&
     window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const doc = document as Document & {
-    startViewTransition?: (cb: () => void) => ViewTransitionLike;
-  };
 
-  if (prefersReduced || typeof doc.startViewTransition !== 'function') {
+  if (prefersReduced) {
     applyTheme(themeId);
     applyStateUpdate();
     return;
   }
 
-  const now = Date.now();
-  const usePointer = lastPointer && now - lastPointer.at < 1500;
-  const x = usePointer ? lastPointer!.x : window.innerWidth / 2;
-  const y = usePointer ? lastPointer!.y : window.innerHeight / 2;
-  const endRadius = Math.hypot(
-    Math.max(x, window.innerWidth - x),
-    Math.max(y, window.innerHeight - y)
+  const theme = getThemeDef(themeId);
+  const seq = ++activeTransitionSeq;
+  clearActiveTransition();
+
+  const overlay = document.createElement('div');
+  overlay.className = 'slate-terrace-transition';
+  overlay.setAttribute('aria-hidden', 'true');
+
+  const BAND_COUNT = 5;
+  const STAGGER_MS = 60;
+  const COVER_MS = 420;
+  const HOLD_MS = 130;
+  const REVEAL_MS = 480;
+  const BAND_SPAN = 100 / BAND_COUNT;
+
+  const bandColors = [
+    theme.shaderColors[0],
+    theme.shaderColors[1],
+    theme.shaderColors[2],
+    theme.shaderColors[1],
+    theme.shaderColors[0],
+  ];
+
+  const isLight = theme.mode === 'light';
+  const labelColor = isLight ? '#0F172A' : '#F8FAFC';
+  const subColor = isLight ? 'rgba(15, 23, 42, 0.58)' : 'rgba(248, 250, 252, 0.58)';
+
+  const bands: HTMLDivElement[] = [];
+  for (let i = 0; i < BAND_COUNT; i++) {
+    const band = document.createElement('div');
+    band.className = 'slate-terrace-band';
+    band.style.top = `calc(${i * BAND_SPAN}% - 1px)`;
+    band.style.height = `calc(${BAND_SPAN}% + 2px)`;
+    band.style.background = `linear-gradient(105deg, ${bandColors[i]} 0%, ${theme.shaderColors[2]} 68%, ${theme.shaderColors[0]} 100%)`;
+    band.style.boxShadow = `inset 0 1px 0 ${isLight ? 'rgba(255,255,255,0.65)' : 'rgba(255,255,255,0.08)'}`;
+
+    // Luminous leading edge in the target theme's accent color
+    const edge = document.createElement('span');
+    edge.className = 'slate-terrace-edge';
+    edge.style.background = `linear-gradient(180deg, transparent 0%, ${theme.accentHex} 50%, transparent 100%)`;
+    edge.style.boxShadow = `0 0 18px ${theme.accentHex}99`;
+    band.appendChild(edge);
+
+    // Subtle trailing edge on the left side when exiting
+    const trail = document.createElement('span');
+    trail.className = 'slate-terrace-trail';
+    trail.style.background = `linear-gradient(180deg, transparent 0%, ${theme.accent2Hex} 50%, transparent 100%)`;
+    band.appendChild(trail);
+
+    overlay.appendChild(band);
+    bands.push(band);
+  }
+
+  // Subtle centered theme name whisper visible while terraces mask the swap
+  const caption = document.createElement('div');
+  caption.className = 'slate-terrace-caption';
+  caption.innerHTML = '';
+  const eyebrow = document.createElement('span');
+  eyebrow.className = 'slate-terrace-eyebrow';
+  eyebrow.textContent = theme.mode === 'light' ? 'LIGHT PALETTE' : 'DARK PALETTE';
+  eyebrow.style.color = subColor;
+  const title = document.createElement('span');
+  title.className = 'slate-terrace-title';
+  title.textContent = theme.name;
+  title.style.color = labelColor;
+  const bar = document.createElement('span');
+  bar.className = 'slate-terrace-bar';
+  bar.style.backgroundColor = theme.accentHex;
+  caption.appendChild(eyebrow);
+  caption.appendChild(title);
+  caption.appendChild(bar);
+  overlay.appendChild(caption);
+
+  document.body.appendChild(overlay);
+  activeOverlayEl = overlay;
+
+  const totalCover = (BAND_COUNT - 1) * STAGGER_MS + COVER_MS;
+
+  // Phase 1: Staggered terraces glide in from left to cover the viewport
+  bands.forEach((band, i) => {
+    band.animate(
+      [
+        { transform: 'translate3d(-108%, 0, 0)' },
+        { transform: 'translate3d(0%, 0, 0)' },
+      ],
+      {
+        duration: COVER_MS,
+        delay: i * STAGGER_MS,
+        easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+        fill: 'forwards',
+      }
+    );
+  });
+
+  caption.animate(
+    [
+      { opacity: 0, transform: 'translate3d(-50%, calc(-50% + 10px), 0) scale(0.97)' },
+      { opacity: 1, transform: 'translate3d(-50%, -50%, 0) scale(1)', offset: 0.32 },
+      { opacity: 1, transform: 'translate3d(-50%, -50%, 0) scale(1)', offset: 0.72 },
+      { opacity: 0, transform: 'translate3d(-50%, calc(-50% - 8px), 0) scale(0.98)' },
+    ],
+    {
+      duration: totalCover + HOLD_MS + 180,
+      easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+      fill: 'forwards',
+    }
   );
 
-  const seq = ++activeTransitionSeq;
-  const root = document.documentElement;
-  root.classList.add('theme-transitioning');
-
-  try {
-    const transition = doc.startViewTransition(() => {
-      applyTheme(themeId);
-      applyStateUpdate();
-    });
-
-    transition.ready
-      .then(() => {
-        if (seq !== activeTransitionSeq) return;
-        root.animate(
-          {
-            clipPath: [
-              `circle(0px at ${x}px ${y}px)`,
-              `circle(${endRadius}px at ${x}px ${y}px)`,
-            ],
-          },
-          {
-            duration: 580,
-            easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
-            pseudoElement: '::view-transition-new(root)',
-          }
-        );
-      })
-      .catch(() => {});
-
-    transition.finished
-      .finally(() => {
-        if (seq === activeTransitionSeq) {
-          root.classList.remove('theme-transitioning');
-        }
-      })
-      .catch(() => {});
-  } catch {
-    if (seq === activeTransitionSeq) {
-      root.classList.remove('theme-transitioning');
-    }
+  // Swap the real theme underneath while all 5 terraces mask the viewport
+  switchTimer = window.setTimeout(() => {
+    if (seq !== activeTransitionSeq) return;
+    const root = document.documentElement;
+    root.classList.add('theme-transitioning');
     applyTheme(themeId);
     applyStateUpdate();
-  }
+
+    window.requestAnimationFrame(() => {
+      if (seq === activeTransitionSeq) {
+        root.classList.remove('theme-transitioning');
+      }
+    });
+
+    // Phase 2: Terraces glide onward to the right in a stepped cascade
+    const revealStartDelay = HOLD_MS;
+    bands.forEach((band, i) => {
+      band.animate(
+        [
+          { transform: 'translate3d(0%, 0, 0)' },
+          { transform: 'translate3d(108%, 0, 0)' },
+        ],
+        {
+          duration: REVEAL_MS,
+          delay: revealStartDelay + i * STAGGER_MS,
+          easing: 'cubic-bezier(0.65, 0, 0.35, 1)',
+          fill: 'forwards',
+        }
+      );
+    });
+
+    cleanupTimer = window.setTimeout(() => {
+      if (seq === activeTransitionSeq) {
+        clearActiveTransition();
+      }
+    }, revealStartDelay + (BAND_COUNT - 1) * STAGGER_MS + REVEAL_MS + 60);
+  }, totalCover - 10);
 }
