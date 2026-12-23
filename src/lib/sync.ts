@@ -46,6 +46,7 @@ function rowToProfile(userId: string, data: Record<string, unknown>): Partial<Pr
     displayName: (data.display_name as string) ?? undefined,
     timezone: (data.timezone as string) ?? undefined,
     dayStartHour: (data.day_start_hour as number) ?? undefined,
+    dayStartMinute: (data.day_start_minute as number) ?? 0,
     waterGoalMl: (data.water_goal_ml as number) ?? undefined,
     waterUnit: (data.water_unit as WaterUnit) ?? undefined,
     workdayStartHour:
@@ -82,7 +83,7 @@ export async function pullRemoteProfile(userId: string): Promise<Partial<Profile
   const { data, error } = await client
     .from('profiles')
     .select(
-      'display_name, timezone, day_start_hour, water_goal_ml, water_unit, workday_start_min, workday_end_min, theme, font_pairing, shader_style, shader_speed, glass_opacity, sound_enabled, focus_year_title, has_completed_onboarding, streak_freeze_balance, updated_at'
+      'display_name, timezone, day_start_hour, day_start_minute, water_goal_ml, water_unit, workday_start_min, workday_end_min, theme, font_pairing, shader_style, shader_speed, glass_opacity, sound_enabled, focus_year_title, has_completed_onboarding, streak_freeze_balance, updated_at'
     )
     .eq('id', userId)
     .maybeSingle();
@@ -99,6 +100,7 @@ export async function pushRemoteProfile(userId: string, patch: Partial<Profile>)
   if (patch.displayName !== undefined) row.display_name = patch.displayName;
   if (patch.timezone !== undefined) row.timezone = patch.timezone;
   if (patch.dayStartHour !== undefined) row.day_start_hour = patch.dayStartHour;
+  if (patch.dayStartMinute !== undefined) row.day_start_minute = patch.dayStartMinute;
   if (patch.waterGoalMl !== undefined) row.water_goal_ml = patch.waterGoalMl;
   if (patch.waterUnit !== undefined) row.water_unit = patch.waterUnit;
   if (patch.workdayStartHour !== undefined) row.workday_start_min = patch.workdayStartHour * 60;

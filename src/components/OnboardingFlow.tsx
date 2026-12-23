@@ -22,6 +22,7 @@ interface OnboardingCompletionPayload {
   displayName: string;
   focusYearTitle: string;
   dayStartHour: number;
+  dayStartMinute: number;
   waterGoalMl: number;
   waterUnit: WaterUnit;
   theme: ThemeId;
@@ -66,6 +67,7 @@ export function OnboardingFlow({
   const [displayName, setDisplayName] = useState(profile.displayName || '');
   const [focusYearTitle, setFocusYearTitle] = useState(profile.focusYearTitle || '2027 FOCUS');
   const [dayStartHour, setDayStartHour] = useState(profile.dayStartHour ?? 4);
+  const [dayStartMinute, setDayStartMinute] = useState(profile.dayStartMinute ?? 0);
   const [waterUnit, setWaterUnit] = useState<WaterUnit>(profile.waterUnit ?? 'ml');
   const [waterGoalMl, setWaterGoalMl] = useState(profile.waterGoalMl ?? 2500);
   const [habitsList, setHabitsList] = useState<OnboardingHabitItem[]>(() =>
@@ -125,6 +127,7 @@ export function OnboardingFlow({
       displayName: displayName.trim() || profile.displayName || 'Alex',
       focusYearTitle: focusYearTitle.trim() || '2027 FOCUS',
       dayStartHour,
+      dayStartMinute,
       waterGoalMl,
       waterUnit,
       theme: profile.theme,
@@ -248,7 +251,9 @@ export function OnboardingFlow({
                   <div className="flex flex-wrap items-center gap-2.5">
                     <DayStartClockPicker
                       value={dayStartHour}
+                      minute={dayStartMinute}
                       onChange={setDayStartHour}
+                      onChangeMinute={setDayStartMinute}
                       ariaLabel="Day start time"
                       compact
                     />
@@ -257,9 +262,12 @@ export function OnboardingFlow({
                         <button
                           key={h}
                           type="button"
-                          onClick={() => setDayStartHour(h)}
+                          onClick={() => {
+                            setDayStartHour(h);
+                            setDayStartMinute(0);
+                          }}
                           className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition ${
-                            dayStartHour === h
+                            dayStartHour === h && dayStartMinute === 0
                               ? 'border-accent bg-accent text-accent-fg'
                               : 'border-border/80 bg-surface/65 text-muted hover:text-text'
                           }`}

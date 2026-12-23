@@ -127,8 +127,13 @@ export function App() {
   const [state, setState] = useState<PlannerState>(() => loadState());
   const [nowClock, setNowClock] = useState(() => new Date());
   const logicalToday = useMemo(
-    () => getLogicalDate(nowClock, state.profile.dayStartHour),
-    [nowClock, state.profile.dayStartHour]
+    () =>
+      getLogicalDate(
+        nowClock,
+        state.profile.dayStartHour,
+        state.profile.dayStartMinute ?? 0
+      ),
+    [nowClock, state.profile.dayStartHour, state.profile.dayStartMinute]
   );
   const [selectedDate, setSelectedDate] = useState(logicalToday);
   const [activeView, setActiveView] = useState<NavView>('today');
@@ -245,7 +250,13 @@ export function App() {
           minutes: 25,
         });
       } else if (action === 'today') {
-        setSelectedDate(getLogicalDate(new Date(), stateRef.current.profile.dayStartHour));
+        setSelectedDate(
+          getLogicalDate(
+            new Date(),
+            stateRef.current.profile.dayStartHour,
+            stateRef.current.profile.dayStartMinute ?? 0
+          )
+        );
         setActiveView('today');
       }
     }).then((unlisten) => {
@@ -262,7 +273,11 @@ export function App() {
     if (!blockRemindersPref || showAuthScreen || showOnboarding) return;
     const checkUpcoming = () => {
       const now = new Date();
-      const todayStr = getLogicalDate(now, stateRef.current.profile.dayStartHour);
+      const todayStr = getLogicalDate(
+        now,
+        stateRef.current.profile.dayStartHour,
+        stateRef.current.profile.dayStartMinute ?? 0
+      );
       const nowMin = now.getHours() * 60 + now.getMinutes();
       for (const blk of stateRef.current.timeBlocks) {
         if (blk.deletedAt || blk.isCompleted) continue;
@@ -1627,6 +1642,7 @@ export function App() {
     displayName: string;
     focusYearTitle: string;
     dayStartHour: number;
+    dayStartMinute: number;
     waterGoalMl: number;
     waterUnit: 'ml' | 'oz';
     theme: Profile['theme'];
@@ -1678,6 +1694,7 @@ export function App() {
           displayName: payload.displayName,
           focusYearTitle: payload.focusYearTitle,
           dayStartHour: payload.dayStartHour,
+          dayStartMinute: payload.dayStartMinute,
           waterGoalMl: payload.waterGoalMl,
           waterUnit: payload.waterUnit,
           theme: payload.theme,
@@ -1696,6 +1713,7 @@ export function App() {
         displayName: payload.displayName,
         focusYearTitle: payload.focusYearTitle,
         dayStartHour: payload.dayStartHour,
+        dayStartMinute: payload.dayStartMinute,
         waterGoalMl: payload.waterGoalMl,
         waterUnit: payload.waterUnit,
         theme: payload.theme,

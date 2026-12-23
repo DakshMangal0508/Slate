@@ -7,13 +7,17 @@ export function pad2(n: number): string {
  * For example, if dayStartHour is 4, logging water at 01:30 AM still counts
  * toward the previous day's streak.
  */
-export function getLogicalDate(date: Date = new Date(), dayStartHour = 4): string {
+export function getLogicalDate(
+  date: Date = new Date(),
+  dayStartHour = 4,
+  dayStartMinute = 0
+): string {
   const shifted = new Date(
     date.getFullYear(),
     date.getMonth(),
     date.getDate(),
     date.getHours() - dayStartHour,
-    date.getMinutes(),
+    date.getMinutes() - dayStartMinute,
     date.getSeconds(),
     date.getMilliseconds()
   );

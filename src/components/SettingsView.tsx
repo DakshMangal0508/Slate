@@ -929,7 +929,9 @@ export function SettingsView({
               </label>
               <DayStartClockPicker
                 value={profile.dayStartHour}
+                minute={profile.dayStartMinute ?? 0}
                 onChange={(hour) => onUpdateProfile({ dayStartHour: hour })}
+                onChangeMinute={(minute) => onUpdateProfile({ dayStartMinute: minute })}
                 ariaLabel="Day reset time"
               />
             </div>

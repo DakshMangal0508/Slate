@@ -38,6 +38,7 @@ export interface Profile {
   displayName: string;
   timezone: string;
   dayStartHour: number;
+  dayStartMinute?: number;
   waterGoalMl: number;
   waterUnit: WaterUnit;
   waterPresetsMl: number[];
