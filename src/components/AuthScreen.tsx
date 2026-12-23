@@ -317,59 +317,6 @@ export function AuthScreen({
         }}
       />
 
-      {/* Vertical Stepped Terraces background cascade (sibling to horizontal theme transition) */}
-      <div
-        key={`auth-terraces-${waveSweepKey}`}
-        className="pointer-events-none fixed inset-0 z-[1] overflow-hidden"
-        aria-hidden="true"
-      >
-        {[0, 1, 2, 3, 4].map((i) => {
-          const isInitial = waveSweepKey === 0;
-          const isUp = terraceDirection === 'up';
-          const bandColor = theme.shaderColors[i % 3] ?? theme.shaderColors[0];
-          const delay = isInitial
-            ? i * 0.08
-            : (isUp ? i : 4 - i) * 0.055;
-          const fromY = isUp ? '105%' : '-105%';
-          const exitY = isUp ? '-105%' : '105%';
-          return (
-            <motion.div
-              key={i}
-              initial={{
-                y: isInitial ? '0%' : fromY,
-                opacity: isInitial ? 0.55 : 0.9,
-              }}
-              animate={{
-                y: isInitial ? '-104%' : [fromY, '0%', exitY],
-                opacity: isInitial ? 0 : [0.25, 0.82, 0],
-              }}
-              transition={{
-                duration: isInitial ? 0.95 : 0.92,
-                delay,
-                times: isInitial ? undefined : [0, 0.44, 1],
-                ease: [0.22, 1, 0.36, 1],
-              }}
-              className="absolute top-[-2%] h-[104%]"
-              style={{
-                left: `calc(${i * 20}% - 1px)`,
-                width: 'calc(20% + 2px)',
-                background: `linear-gradient(180deg, ${bandColor}ee 0%, ${pal.deep}d8 62%, ${bandColor}c8 100%)`,
-                boxShadow: 'inset 1px 0 0 rgba(255,255,255,0.06)',
-              }}
-            >
-              <span
-                className="absolute left-0 right-0 h-[2px]"
-                style={{
-                  [isUp ? 'top' : 'bottom']: 0,
-                  background: `linear-gradient(90deg, transparent 0%, ${pal.btn} 50%, transparent 100%)`,
-                  boxShadow: `0 0 18px ${pal.btn}99`,
-                }}
-              />
-            </motion.div>
-          );
-        })}
-      </div>
-
       {/* Full-viewport Liquid Wave Split Container */}
       <div className="relative z-10 h-full w-full overflow-hidden">
         {/* Continuous Liquid Morphing Wave Layer (Desktop) */}
@@ -383,7 +330,7 @@ export function AuthScreen({
             initial={{ d: WAVE_SIGNIN }}
             animate={{ d: waveD }}
             transition={{
-              duration: Array.isArray(waveD) ? 0.56 : 0.35,
+              duration: Array.isArray(waveD) ? 0.62 : 0.35,
               times: Array.isArray(waveD) ? [0, 0.42, 1] : undefined,
               ease: [0.45, 0, 0.2, 1],
             }}
@@ -391,8 +338,64 @@ export function AuthScreen({
           />
         </svg>
 
+        {/* Vertical Stepped Terraces cascade — sits ABOVE the S-wave and BELOW the logo/form */}
+        <div
+          key={`auth-terraces-${waveSweepKey}`}
+          className="pointer-events-none absolute inset-0 z-[5] overflow-hidden"
+          aria-hidden="true"
+        >
+          {[0, 1, 2, 3, 4].map((i) => {
+            const isInitial = waveSweepKey === 0;
+            const isUp = terraceDirection === 'up';
+            const delay = isInitial
+              ? i * 0.09
+              : (isUp ? i : 4 - i) * 0.075;
+            const fromY = isUp ? '105%' : '-105%';
+            const exitY = isUp ? '-105%' : '105%';
+            return (
+              <motion.div
+                key={i}
+                initial={{
+                  y: isInitial ? '0%' : fromY,
+                  opacity: isInitial ? 1 : 0.95,
+                }}
+                animate={{
+                  y: isInitial ? '-104%' : [fromY, '0%', exitY],
+                  opacity: isInitial ? 0 : [0.35, 1, 0],
+                }}
+                transition={{
+                  duration: isInitial ? 1.15 : 1.05,
+                  delay,
+                  times: isInitial ? undefined : [0, 0.42, 1],
+                  ease: [0.22, 1, 0.36, 1],
+                }}
+                className="absolute top-[-2%] h-[104%]"
+                style={{
+                  left: `calc(${i * 20}% - 1px)`,
+                  width: 'calc(20% + 2px)',
+                  background: isUp
+                    ? `linear-gradient(180deg, ${pal.btn}44 0%, ${theme.accent2Hex}22 38%, ${pal.btn}14 100%)`
+                    : `linear-gradient(0deg, ${pal.btn}44 0%, ${theme.accent2Hex}22 38%, ${pal.btn}14 100%)`,
+                  borderLeft: `1px solid ${pal.btn}26`,
+                  borderRight: `1px solid ${pal.btn}14`,
+                  boxShadow: `inset 0 ${isUp ? '1px' : '-1px'} 0 ${pal.btn}55`,
+                }}
+              >
+                <span
+                  className="absolute left-0 right-0 h-[3px]"
+                  style={{
+                    [isUp ? 'top' : 'bottom']: 0,
+                    background: `linear-gradient(90deg, ${theme.accent2Hex} 0%, ${pal.btn} 50%, ${theme.accent2Hex} 100%)`,
+                    boxShadow: `0 0 22px ${pal.btn}cc, 0 0 8px ${pal.btn}`,
+                  }}
+                />
+              </motion.div>
+            );
+          })}
+        </div>
+
         {/* Content Grid */}
-        <div className="relative z-10 grid h-full w-full grid-cols-1 overflow-y-auto lg:grid-cols-2 lg:overflow-hidden">
+        <div className="relative z-20 grid h-full w-full grid-cols-1 overflow-y-auto lg:grid-cols-2 lg:overflow-hidden">
           {/* Bright Showcase Half (swaps left <-> right) */}
           <div
             className={`hidden h-full flex-col justify-between p-10 xl:p-14 lg:flex ${
