@@ -2270,7 +2270,7 @@ export function App() {
           WebkitMaskImage: 'linear-gradient(to bottom, transparent 0px, black 14px, black 100%)',
         }}
       >
-        <div className="mx-auto h-full w-full max-w-[1480px]">
+        <div className="h-full w-full">
           <SkeletonHandoff handoffKey={activeView} delayMs={135}>
             <div className="h-full">
             {activeView === 'today' && (

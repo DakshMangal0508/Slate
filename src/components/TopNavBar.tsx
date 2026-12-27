@@ -67,7 +67,7 @@ export function TopNavBar({
   dayClosedStreak,
 }: TopNavBarProps) {
   return (
-    <header className="relative z-40 mx-auto flex w-full max-w-[1480px] shrink-0 flex-wrap items-center justify-between gap-4 px-5 pt-4 pb-3 lg:px-7">
+    <header className="relative z-40 flex w-full shrink-0 flex-wrap items-center justify-between gap-4 px-5 pt-4 pb-3 lg:px-7">
       {/* Brand wordmark resting directly on Plane 0 canvas (no enclosing pill!) */}
       <button
         type="button"
