@@ -6,4 +6,7 @@ dist-ssr
 *.local
 src-tauri/target
 src-tauri/gen
+microsoft-store/*.msix
+microsoft-store/stage
+microsoft-store/AppxManifest.xml
 .DS_Store
